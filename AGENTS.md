@@ -2,7 +2,7 @@
 
 ## Project tracker
 
-Read [todo.md](todo.md) at the start of each task. Use it to track plans, feature ideas, and bugs. Update entries as work progresses. After verification, remove completed architecture review items and keep the remaining numbers. Mark other completed items done. Changes to the tracker do not need a changelog entry.
+Read [todo.md](todo.md) at the start of each task. Use it only for open plans, feature ideas, and bugs. Update open entries as work progresses. After you verify that an item is complete, delete it from the tracker. Keep the numbers of the remaining architecture review items. Changes to the tracker do not need a changelog entry.
 
 ## Browser validation
 

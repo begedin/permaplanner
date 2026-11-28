@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.41.5
+
+- [CHANGE] The editor and MCP read only summary fields when listing gardens. Listing or creating share links now reads only the garden ID to check ownership.
+
 ## 0.41.4
 
 - [FIX] The garden footer, guild view, and plant calendar use the same plant counts for harvest and bloom colors and tooltips. Trees of the same variety count together even when they come from separate plant records.

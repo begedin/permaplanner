@@ -71,41 +71,10 @@ defmodule PermaplannerWeb.GardenShareControllerTest do
     assert html =~ "Thai Basil"
     assert html =~ "Garden: Backyard"
 
-    assert %{
-             "gardenName" => "Backyard",
-             "guilds" => [
-               %{
-                 "id" => "g1",
-                 "name" => "Edge guild",
-                 "path" => [],
-                 "mulchLevel" => 3,
-                 "observations" => [
-                   %{
-                     "id" => "field",
-                     "type" => "note",
-                     "date" => "2026-01-01",
-                     "text" => "North bed"
-                   }
-                 ],
-                 "plants" => [
-                   %{
-                     "nameOrCultivar" => "Thai Basil",
-                     "id" => "t1",
-                     "plantId" => "p1",
-                     "x" => 0,
-                     "y" => 0,
-                     "width" => 16,
-                     "height" => 16,
-                     "growthPhase" => "young",
-                     "vigor" => 4
-                   }
-                 ]
-               }
-             ],
-             "summary" => summary
-           } =
+    assert %{"gardenName" => "Backyard", "guilds" => guilds, "summary" => summary} =
              build_conn() |> get("/share/#{share_id}.json") |> json_response(200)
 
+    assert guilds == garden.document["guilds"]
     assert summary =~ "Edge guild"
     assert summary =~ "Thai Basil"
   end
@@ -154,31 +123,7 @@ defmodule PermaplannerWeb.GardenShareControllerTest do
     assert %{"gardenName" => "Backyard", "guilds" => guilds, "summary" => summary} =
              build_conn() |> get("/share/#{share_id}.json") |> json_response(200)
 
-    assert guilds == [
-             %{
-               "id" => "g2",
-               "name" => "Updated guild",
-               "path" => [],
-               "mulchLevel" => 2,
-               "observations" => [
-                 %{"id" => "field", "type" => "note", "date" => "2026-01-01", "text" => "Changed"}
-               ],
-               "plants" => [
-                 %{
-                   "nameOrCultivar" => "Mint",
-                   "id" => "t2",
-                   "plantId" => "p2",
-                   "x" => 0,
-                   "y" => 0,
-                   "width" => 16,
-                   "height" => 16,
-                   "growthPhase" => "established",
-                   "vigor" => 5
-                 }
-               ]
-             }
-           ]
-
+    assert guilds == updated_document["guilds"]
     assert summary =~ "Updated guild"
     assert summary =~ "Mint"
     refute summary =~ "Edge guild"
@@ -205,7 +150,7 @@ defmodule PermaplannerWeb.GardenShareControllerTest do
              auth_conn |> get("/api/gardens/#{garden.id}/shares") |> json_response(200)
   end
 
-  test "revoking another user's share returns not found", %{conn: conn, garden: garden} do
+  test "share management returns 404 for inaccessible gardens", %{conn: conn, garden: garden} do
     assert %{"share" => %{"id" => share_id}} =
              conn |> post("/api/gardens/#{garden.id}/shares") |> json_response(201)
 
@@ -216,6 +161,12 @@ defmodule PermaplannerWeb.GardenShareControllerTest do
       build_conn()
       |> Phoenix.ConnTest.init_test_session(%{})
       |> Plug.Conn.put_session("user_token", other_token)
+
+    for id <- [garden.id, Ecto.UUID.generate(), "malformed"] do
+      path = "/api/gardens/#{id}/shares"
+      assert_error_sent 404, fn -> get(other_conn, path) end
+      assert_error_sent 404, fn -> post(other_conn, path) end
+    end
 
     assert %{"error" => "not_found"} =
              other_conn

@@ -95,9 +95,6 @@ defmodule PermaplannerWeb.MCPControllerTest do
     {:ok, _} = Gardens.create_garden(user!(), %{"name" => "Private"})
     id = garden.id
 
-    assert %{"result" => %{"structuredContent" => %{"gardens" => [%{"id" => ^id}]}}} =
-             tool(conn, "list_gardens", %{})
-
     assert %{
              "result" => %{
                "structuredContent" => %{"guilds" => [guild], "mapScale" => scale},
@@ -108,47 +105,39 @@ defmodule PermaplannerWeb.MCPControllerTest do
 
     assert scale == document["mapScale"]
 
+    [saved_guild] = document["guilds"]
+    [saved_instance] = saved_guild["plants"]
+    assert [instance] = guild["plants"]
+    assert Map.delete(guild, "plants") == Map.delete(saved_guild, "plants")
+    assert Map.delete(instance, "plant") == saved_instance
+
     assert %{
-             "observations" => [
-               %{
-                 "id" => "field",
-                 "type" => "note",
-                 "date" => "2026-01-01",
-                 "text" => "Needs water"
-               }
-             ],
-             "mulchLevel" => 4,
-             "plants" => [
-               %{
-                 "growthPhase" => "transplanted",
-                 "vigor" => 3,
-                 "observations" => [
-                   %{
-                     "id" => "plant-entry",
-                     "type" => "note",
-                     "date" => "2026-01-01",
-                     "text" => "Planted yesterday"
-                   }
-                 ],
-                 "plant" => %{
-                   "name" => "My cypress",
-                   "cultivar" => "My Ellwoodii",
-                   "functions" => ["ground_cover"],
-                   "layers" => ["shrub", "understory"]
-                 }
-               }
-             ]
-           } = guild
+             "name" => "My cypress",
+             "cultivar" => "My Ellwoodii",
+             "functions" => ["ground_cover"],
+             "layers" => ["shrub", "understory"]
+           } = instance["plant"]
 
     assert Jason.decode!(text)["guilds"] == [guild]
 
     assert %{"result" => %{"structuredContent" => %{"guild" => ^guild}}} =
              tool(conn, "get_guild", %{"gardenId" => id, "guildId" => "g1"})
 
-    {:ok, _} = Gardens.update_garden(user, id, %{"document" => Map.put(document, "guilds", [])})
+    {:ok, saved} =
+      Gardens.update_garden(user, id, %{"document" => Map.put(document, "guilds", [])})
 
     assert %{"result" => %{"structuredContent" => %{"guilds" => [], "syncRevision" => 1}}} =
              tool(conn, "get_garden_context", %{"gardenId" => id})
+
+    assert %{"result" => %{"structuredContent" => %{"gardens" => [summary]}}} =
+             tool(conn, "list_gardens", %{})
+
+    assert summary == %{
+             "id" => id,
+             "name" => "Garden",
+             "syncRevision" => 1,
+             "updatedAt" => DateTime.to_iso8601(saved.updated_at)
+           }
   end
 
   test "hides other users' gardens and handles missing IDs", %{conn: conn, user: user} do

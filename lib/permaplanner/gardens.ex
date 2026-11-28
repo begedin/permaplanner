@@ -11,8 +11,13 @@ defmodule Permaplanner.Gardens do
   alias Permaplanner.Repo
 
   def list_gardens(%User{id: user_id}) do
-    from(g in Garden, where: g.user_id == ^user_id, order_by: [asc: g.inserted_at])
+    from(g in Garden,
+      where: g.user_id == ^user_id,
+      order_by: [asc: g.inserted_at],
+      select: [:id, :name, :sync_revision, :updated_at]
+    )
     |> Repo.all()
+    |> Enum.map(&garden_summary/1)
   end
 
   def fetch_garden(user, id) do
@@ -29,6 +34,11 @@ defmodule Permaplanner.Gardens do
         preload: [background_image: image]
       )
 
+    find_garden(user, id, query) || raise Ecto.NoResultsError, queryable: Garden
+  end
+
+  def get_garden_id!(%User{} = user, id) do
+    query = from(g in Garden, select: g.id)
     find_garden(user, id, query) || raise Ecto.NoResultsError, queryable: Garden
   end
 

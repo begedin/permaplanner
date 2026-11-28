@@ -4,6 +4,7 @@ defmodule Permaplanner.GardenShares do
   import Ecto.Query, warn: false
 
   alias Permaplanner.Accounts.User
+  alias Permaplanner.Gardens
   alias Permaplanner.Gardens.Garden
   alias Permaplanner.Gardens.Share
   alias Permaplanner.Repo
@@ -19,17 +20,21 @@ defmodule Permaplanner.GardenShares do
     end
   end
 
-  def list_shares(%Garden{} = garden) do
+  def list_shares(user, garden_id) do
+    id = Gardens.get_garden_id!(user, garden_id)
+
     from(s in Share,
-      where: s.garden_id == ^garden.id,
+      where: s.garden_id == ^id,
       order_by: [desc: s.inserted_at]
     )
     |> Repo.all()
   end
 
-  def create_share(%Garden{} = garden) do
+  def create_share(user, garden_id) do
+    id = Gardens.get_garden_id!(user, garden_id)
+
     %Share{}
-    |> Ecto.Changeset.change(garden_id: garden.id)
+    |> Ecto.Changeset.change(garden_id: id)
     |> Repo.insert()
   end
 

@@ -45,7 +45,7 @@ defmodule Permaplanner.MCP.Tools do
   end
 
   def call(user, "list_gardens", args) when is_map(args) and map_size(args) == 0 do
-    {:ok, %{gardens: Enum.map(Gardens.list_gardens(user), &Gardens.garden_summary/1)}}
+    {:ok, %{gardens: Gardens.list_gardens(user)}}
   end
 
   def call(user, "get_garden_context", %{"gardenId" => id} = args)

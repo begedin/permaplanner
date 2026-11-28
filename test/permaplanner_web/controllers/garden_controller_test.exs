@@ -27,11 +27,17 @@ defmodule PermaplannerWeb.GardenControllerTest do
 
     conn = post(conn, "/api/gardens", %{"name" => "Backyard"})
 
-    assert %{"garden" => %{"name" => "Backyard", "document" => document}} =
+    assert %{"garden" => %{"name" => "Backyard", "document" => document} = first} =
              json_response(conn, 201)
 
     assert document["version"] == Garden.current_file_version()
     refute Map.has_key?(document, "guildLocations")
+
+    second = conn |> post("/api/gardens", %{"name" => "Allotment"}) |> json_response(201)
+    fields = ~w(id name syncRevision updatedAt)
+
+    assert conn |> get("/api/gardens") |> json_response(200) ==
+             %{"gardens" => [Map.take(first, fields), Map.take(second["garden"], fields)]}
   end
 
   test "updates garden with conflict on stale revision", %{conn: conn, user: user} do

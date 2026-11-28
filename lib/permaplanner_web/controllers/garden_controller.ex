@@ -4,12 +4,7 @@ defmodule PermaplannerWeb.GardenController do
   alias Permaplanner.Gardens
 
   def index(conn, _params) do
-    gardens =
-      conn.assigns.current_user
-      |> Gardens.list_gardens()
-      |> Enum.map(&Gardens.garden_summary/1)
-
-    json(conn, %{gardens: gardens})
+    json(conn, %{gardens: Gardens.list_gardens(conn.assigns.current_user)})
   end
 
   def create(conn, params) do

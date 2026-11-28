@@ -5,7 +5,6 @@ defmodule PermaplannerWeb.GardenShareController do
   import Plug.Conn
 
   alias Permaplanner.GardenShares
-  alias Permaplanner.Gardens
   alias PermaplannerWeb.GardenShareHTML
   alias PermaplannerWeb.GardenShareJSON
 
@@ -27,15 +26,12 @@ defmodule PermaplannerWeb.GardenShareController do
   end
 
   def index(conn, %{"garden_id" => garden_id}) do
-    garden = Gardens.get_garden!(conn.assigns.current_user, garden_id)
-    shares = GardenShares.list_shares(garden)
+    shares = GardenShares.list_shares(conn.assigns.current_user, garden_id)
     render(conn, :index, shares: shares)
   end
 
   def create(conn, %{"garden_id" => garden_id}) do
-    garden = Gardens.get_garden!(conn.assigns.current_user, garden_id)
-
-    case GardenShares.create_share(garden) do
+    case GardenShares.create_share(conn.assigns.current_user, garden_id) do
       {:ok, share} ->
         conn
         |> put_status(:created)

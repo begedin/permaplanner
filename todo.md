@@ -2,24 +2,7 @@
 
 ## Architecture review
 
-- [ ] 5. Select only the ID, name, sync revision, and update time for the HTTP and MCP garden lists. Select only the owned garden ID to list or create share links.
 - [ ] 6. Remove the `LegacyImport` and `LocalFile` forwarding modules. Have the import controller supply the default name and call `Gardens.create_garden` directly. Keep the current validation responses.
-
-## Guild badges
-
-- [x] Count each function and layer once per plant when a saved override repeats a trait.
-
-## Garden reads
-
-- [x] Read the garden layout and aerial image from the same saved revision. A database test verifies a read during a save. Chromium verified that a garden opens without an image and restores its image and map scale after a save.
-
-## Home-screen installation
-
-- [x] Add home-screen installation for iPhone and Android with the Plants sprout icon. The production build passed. Phoenix served the manifest and all four PNG icons. Desktop Chrome opened the signed-in garden in a separate window with its open-in-window preference selected.
-  - WebKit with an iPhone 16 profile and Chrome with a Pixel 7 profile loaded the icons and opened the garden. Installation on physical phones still needs a check.
-  - A Phoenix test follows the installation links and checks each icon’s file type and size.
-  - Git LFS stores the favicon, four PNG icons, and SVG source. The Phoenix and browser test jobs fetch them during checkout.
-- [x] Stop the production build if an app icon is a Git LFS pointer. The error names the icon and tells the developer to run `git lfs pull`. Verified with Vite and the Docker frontend stage.
 
 ## Observation drafts and sync
 
