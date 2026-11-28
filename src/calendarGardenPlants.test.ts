@@ -1,134 +1,46 @@
 import { expect, it } from 'vitest';
 
 import {
+  findPlacedSpecies,
   formatSpeciesCounts,
-  guildSpeciesCounts,
-  guildSpeciesTooltipRows,
-  listCalendarCultivarsForSpecies,
   listGardenSpecies,
 } from './calendarGardenPlants';
-import type { Guild, Plant, UserPlant } from './gardenTypes';
+import type { UserPlant } from './gardenTypes';
+import { groupPlantsForSeason } from './plantSeasonGroups';
+import { resolveUserPlant } from './resolvePlant';
+import { gardenThing } from './testing/gardenThing';
 
-const appleDefault = (): Plant => ({
-  id: 'p-apple-default',
-  speciesId: 'apple',
-  cultivarId: null,
-  name: 'Apple',
-  cultivar: null,
-  iconId: 'apple',
-  functions: ['edible'],
-  layers: ['overstory'],
-});
+const fuji = { id: 'fuji', speciesId: 'apple', cultivarId: 'fuji' };
+const honeycrisp = { id: 'honeycrisp', speciesId: 'apple', cultivarId: 'honeycrisp' };
+const basil = { id: 'basil', speciesId: 'basil', cultivarId: null };
 
-const appleFuji = (): Plant => ({
-  id: 'p-apple-fuji',
-  speciesId: 'apple',
-  cultivarId: 'fuji',
-  name: 'Apple',
-  cultivar: 'Fuji',
-  iconId: 'apple',
-  functions: ['edible'],
-  layers: ['overstory'],
-});
+const groupsFor = (...placements: UserPlant[]) =>
+  groupPlantsForSeason(
+    placements.map(({ id }, index) => gardenThing(String(index), id)),
+    (id) => resolveUserPlant(placements.find((plant) => plant.id === id)!),
+  );
 
-const appleHoneycrisp = (): Plant => ({
-  id: 'p-apple-honeycrisp',
-  speciesId: 'apple',
-  cultivarId: 'honeycrisp',
-  name: 'Apple',
-  cultivar: 'Honeycrisp',
-  iconId: 'apple',
-  functions: ['edible'],
-  layers: ['overstory'],
-});
-
-const basil = (): Plant => ({
-  id: 'p-basil',
-  speciesId: 'basil',
-  cultivarId: null,
-  name: 'Basil',
-  cultivar: null,
-  iconId: 'leaf-herb',
-  functions: ['edible'],
-  layers: ['herb'],
-});
-
-const userPlants: UserPlant[] = [
-  { id: 'p-apple-default', speciesId: 'apple', cultivarId: null },
-  { id: 'p-apple-fuji', speciesId: 'apple', cultivarId: 'fuji' },
-  { id: 'p-apple-honeycrisp', speciesId: 'apple', cultivarId: 'honeycrisp' },
-  { id: 'p-basil', speciesId: 'basil', cultivarId: null },
-];
-
-const resolvePlant = (id: string): Plant => {
-  if (id === 'p-apple-default') {
-    return appleDefault();
-  }
-  if (id === 'p-apple-fuji') {
-    return appleFuji();
-  }
-  if (id === 'p-apple-honeycrisp') {
-    return appleHoneycrisp();
-  }
-  return basil();
-};
-
-const guilds: Guild[] = [
-  {
-    id: 'g1',
-    name: 'Bed A',
-    path: [],
-    mulchLevel: 1,
-    plants: [
-      {
-        id: 't1',
-        plantId: 'p-apple-fuji',
-        nameOrCultivar: 'Fuji',
-        x: 0,
-        y: 0,
-        width: 16,
-        height: 16,
-        growthPhase: 'young',
-        vigor: 4,
-      },
-      {
-        id: 't2',
-        plantId: 'p-apple-fuji',
-        nameOrCultivar: 'Fuji',
-        x: 0,
-        y: 0,
-        width: 16,
-        height: 16,
-        growthPhase: 'established',
-        vigor: 5,
-      },
-      {
-        id: 't3',
-        plantId: 'p-apple-honeycrisp',
-        nameOrCultivar: 'Honeycrisp',
-        x: 0,
-        y: 0,
-        width: 16,
-        height: 16,
-      },
-    ],
-  },
-];
-
-it('counts unique cultivars and total plants from guild placements', () => {
-  expect(guildSpeciesCounts(guilds, 'apple', resolvePlant)).toEqual({
-    cultivarCount: 2,
-    plantCount: 3,
-  });
-  expect(guildSpeciesCounts(guilds, 'basil', resolvePlant)).toEqual({
-    cultivarCount: 0,
-    plantCount: 0,
-  });
-});
-
-it('lists only species placed in guilds with cultivar and plant counts', () => {
-  const rows = listGardenSpecies(guilds, resolvePlant);
-  expect(rows).toEqual([
+it('groups plants by normalized names and ranks species by plant count', () => {
+  const groups = groupsFor(
+    honeycrisp,
+    {
+      ...fuji,
+      speciesOverride: { name: ' Apple ' },
+      cultivarOverride: { name: ' Fuji ' },
+    },
+    {
+      ...fuji,
+      id: 'other-fuji',
+      speciesOverride: { name: ' ' },
+      cultivarOverride: { name: ' ' },
+    },
+    basil,
+    basil,
+    basil,
+    basil,
+  );
+  expect(listGardenSpecies(groups)).toMatchObject([
+    { speciesId: 'basil', plantCount: 4 },
     {
       speciesId: 'apple',
       name: 'Apple',
@@ -136,112 +48,55 @@ it('lists only species placed in guilds with cultivar and plant counts', () => {
       iconId: 'apple',
       cultivarCount: 2,
       plantCount: 3,
-      hasHarvest: true,
       cultivarLabels: 'Fuji Honeycrisp',
       cultivarLatinLabels: '',
+      seasonGroups: [
+        {
+          cultivarLabel: 'Fuji',
+          instances: [{ plantId: 'fuji' }, { plantId: 'other-fuji' }],
+          phenology: { harvest: { start: 8, end: 10 } },
+        },
+        { cultivarLabel: 'Honeycrisp', instances: [{ plantId: 'honeycrisp' }] },
+      ],
     },
   ]);
-  for (const row of rows) {
-    expect(row.plantCount).toBeGreaterThanOrEqual(row.cultivarCount);
-  }
+  expect(listGardenSpecies([])).toEqual([]);
 });
 
-it('omits species that exist only in the plant catalog', () => {
-  expect(listGardenSpecies(guilds, resolvePlant)).toEqual([
-    expect.objectContaining({ speciesId: 'apple', plantCount: 3 }),
-  ]);
-  expect(listGardenSpecies([], resolvePlant)).toEqual([]);
-});
-
-it('sorts species by plant count then cultivar count', () => {
-  const mixedGuilds: Guild[] = [
+it('keeps custom names separate even when two catalog cultivars have the same name', () => {
+  const renamed = [fuji, honeycrisp].map((plant) => ({
+    ...plant,
+    id: `renamed-${plant.id}`,
+    cultivarOverride: { name: 'Orchard apple' },
+  }));
+  const groups = groupsFor(fuji, fuji, ...renamed);
+  expect(listGardenSpecies(groups)).toMatchObject([
     {
-      id: 'g-basil',
-      name: 'Herbs',
-      path: [],
-      mulchLevel: 1,
-      plants: [
+      cultivarCount: 2,
+      plantCount: 4,
+      seasonGroups: [
+        { cultivarLabel: 'Fuji', count: 2 },
+        { cultivarLabel: 'Orchard apple', count: 1, resolved: { cultivarId: 'fuji' } },
         {
-          id: 't-basil-1',
-          plantId: 'p-basil',
-          nameOrCultivar: 'Basil',
-          x: 0,
-          y: 0,
-          width: 16,
-          height: 16,
-        },
-        {
-          id: 't-basil-2',
-          plantId: 'p-basil',
-          nameOrCultivar: 'Basil',
-          x: 0,
-          y: 0,
-          width: 16,
-          height: 16,
+          cultivarLabel: 'Orchard apple',
+          count: 1,
+          resolved: { cultivarId: 'honeycrisp' },
         },
       ],
     },
-    ...guilds,
-  ];
+  ]);
+});
 
-  expect(
-    listGardenSpecies(mixedGuilds, resolvePlant).map((row) => row.speciesId),
-  ).toEqual(['apple', 'basil']);
+it('selects only species present in guilds', () => {
+  const groups = groupsFor(fuji);
+  expect(findPlacedSpecies(groups, 'apple')).toMatchObject({
+    speciesId: 'apple',
+    name: 'Apple',
+  });
+  expect(findPlacedSpecies(groups, 'basil')).toBeUndefined();
 });
 
 it('formats species counts for display', () => {
   expect(formatSpeciesCounts(1, 1)).toBe('1 cultivar · 1 plant');
   expect(formatSpeciesCounts(2, 5)).toBe('2 cultivars · 5 plants');
-});
-
-it('lists only cultivars placed in guilds for a species', () => {
-  expect(
-    listCalendarCultivarsForSpecies(userPlants, 'apple', guilds, resolvePlant),
-  ).toEqual([
-    {
-      userPlantId: 'p-apple-fuji',
-      label: 'Fuji',
-      resolved: appleFuji(),
-      phenology: expect.objectContaining({
-        blooming: { start: 4, end: 5 },
-        harvest: { start: 8, end: 10 },
-      }),
-      guildInstanceCount: 2,
-      headerPhaseSlots: [
-        { thingId: 't1', phase: 'young' },
-        { thingId: 't2', phase: 'established' },
-      ],
-      showPhaseOverflow: false,
-      averageVigor: 5,
-      tooltipRows: [expect.objectContaining({ label: 'Apple, Fuji', count: 2 })],
-    },
-    {
-      userPlantId: 'p-apple-honeycrisp',
-      label: 'Honeycrisp',
-      resolved: appleHoneycrisp(),
-      phenology: expect.objectContaining({
-        blooming: { start: 4, end: 5 },
-        harvest: { start: 8, end: 10 },
-      }),
-      guildInstanceCount: 1,
-      headerPhaseSlots: [],
-      showPhaseOverflow: false,
-      averageVigor: null,
-      tooltipRows: [expect.objectContaining({ label: 'Apple, Honeycrisp', count: 1 })],
-    },
-  ]);
-});
-
-it('builds guild tooltip rows for a species from bed placements', () => {
-  expect(guildSpeciesTooltipRows(guilds, 'apple', resolvePlant)).toEqual([
-    expect.objectContaining({ label: 'Apple, Fuji', count: 2 }),
-    expect.objectContaining({ label: 'Apple, Honeycrisp', count: 1 }),
-  ]);
-});
-
-it('keeps plant count at least cultivar count when guilds repeat a cultivar', () => {
-  expect(guildSpeciesCounts(guilds, 'apple', resolvePlant)).toMatchObject({
-    cultivarCount: 2,
-    plantCount: 3,
-  });
 });

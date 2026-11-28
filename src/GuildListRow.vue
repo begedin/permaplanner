@@ -3,7 +3,7 @@
   import { storeToRefs } from 'pinia';
 
   import HighlightText from './HighlightText.vue';
-  import GuildSeasonStrip from './GuildSeasonStrip.vue';
+  import PlantPhenologyCalendar from './PlantPhenologyCalendar.vue';
   import PlantIcon from './PlantIcon.vue';
   import UiIcon from './uiIcons/UiIcon.vue';
   import { useGardenStore } from './useGardenStore';
@@ -21,14 +21,8 @@
   const { selectedGuildId, mergeSourceId } = storeToRefs(interaction);
   const { selectGuild } = interaction;
   const { searchQuery } = useGuildSearch();
-  const {
-    guild,
-    compactPlantTags,
-    placedOnMap,
-    guildMapSizeLabel,
-    guildMonthPhenologyCounts,
-    guildTooltipRows,
-  } = useGuildSummary(toRef(props, 'guildId'));
+  const { guild, compactPlantTags, placedOnMap, guildMapSizeLabel, guildSeasonGroups } =
+    useGuildSummary(toRef(props, 'guildId'));
 
   const onListClick = async () => {
     await selectGuild(props.guildId);
@@ -140,10 +134,10 @@
       Select another guild to merge with.
     </p>
 
-    <GuildSeasonStrip
-      :harvest="guildMonthPhenologyCounts.harvest"
-      :blooming="guildMonthPhenologyCounts.blooming"
-      :tooltip-rows="guildTooltipRows"
+    <PlantPhenologyCalendar
+      show-section-label
+      calendar-aria-label="Guild harvest and bloom by month"
+      :season-groups="guildSeasonGroups"
     />
   </article>
 </template>

@@ -17,6 +17,7 @@ import {
   type UserPlant,
 } from './gardenTypes';
 import type { GrowthPhase, PlantVigor } from './guildPlantInstanceStatus';
+import { groupPlantsForSeason } from './plantSeasonGroups';
 import { plantCatalog } from './plantCatalog';
 import { confirmGuildDeletion } from './confirmGuildDeletion';
 import { pathBounds } from './guildPathBounds';
@@ -393,6 +394,12 @@ export const useGardenStore = defineStore('garden', () => {
     removePlant,
     plantsById,
     resolvedPlant,
+    seasonGroups: computed(() =>
+      groupPlantsForSeason(
+        readonly(guilds.value).flatMap((guild) => guild.plants),
+        resolvedPlant,
+      ),
+    ),
     guilds: computed(() => readonly(guilds.value)),
 
     mergeGuilds,

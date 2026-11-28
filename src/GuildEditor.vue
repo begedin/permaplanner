@@ -9,12 +9,8 @@
     GROWTH_PHASE_LABEL,
     GROWTH_PHASES_FOR_SELECT,
   } from './guildPlantInstanceStatus';
-  import {
-    GROUP_HEADER_MAX_PHASE_ICONS,
-    plantGroupRowShowsHeaderExtras,
-  } from './guildPlantGroups';
-  import { functionLabelTooltip, layerLabelTooltip } from './guildPlantTooltips';
-  import GrowthPhaseIcon from './GrowthPhaseIcon.vue';
+  import { functionLabelTooltip, layerLabelTooltip } from './plantGroupTooltips';
+  import PlantGroupCondition from './PlantGroupCondition.vue';
   import GuildCardSectionLabel from './GuildCardSectionLabel.vue';
   import ObservationDialog from './ObservationDialog.vue';
   import {
@@ -23,10 +19,9 @@
     type ObservationLocation,
   } from './observations';
   import { useGardenStore } from './useGardenStore';
-  import GuildSeasonStrip from './GuildSeasonStrip.vue';
+  import PlantPhenologyCalendar from './PlantPhenologyCalendar.vue';
   import PlantCatalogCombobox from './PlantCatalogCombobox.vue';
   import PlantIcon from './PlantIcon.vue';
-  import PlantVigorIcon from './PlantVigorIcon.vue';
   import PlantVigorRating from './PlantVigorRating.vue';
   import RadioButtonGroup from './RadioButtonGroup.vue';
   import ToggleButton from './ToggleButton.vue';
@@ -59,8 +54,7 @@
     guildLayers,
     placedOnMap,
     guildMapSizeLabel,
-    guildTooltipRows,
-    guildMonthPhenologyCounts,
+    guildSeasonGroups,
   } = summary;
   const {
     editingName,
@@ -80,6 +74,9 @@
     setThingGrowthPhase,
   } = useGuildEditor(toRef(props, 'guildId'), guild);
 
+  const tooltipPlants = computed(() =>
+    [...groupedGuildPlants.value].sort((a, b) => a.label.localeCompare(b.label)),
+  );
   const latestGuildObservation = computed(() =>
     latestObservation(guild.value.observations),
   );
@@ -359,28 +356,7 @@
                     {{ row.phenology }}
                   </span>
                 </div>
-                <div
-                  v-if="plantGroupRowShowsHeaderExtras(row)"
-                  class="flex flex-row items-center gap-0.5 shrink-0"
-                >
-                  <GrowthPhaseIcon
-                    v-for="slot in row.headerPhaseSlots"
-                    :key="slot.thingId"
-                    :phase="slot.phase"
-                  />
-                  <UiIcon
-                    v-if="row.showPhaseOverflow"
-                    name="ellipsis"
-                    class="hidden size-4 shrink-0 text-ink-400 sm:block"
-                    :title="`${row.count - GROUP_HEADER_MAX_PHASE_ICONS} more plants`"
-                    aria-label="More plants"
-                  />
-                  <PlantVigorIcon
-                    v-if="row.averageVigor"
-                    :vigor="row.averageVigor"
-                    class="ml-1"
-                  />
-                </div>
+                <PlantGroupCondition :instances="row.instances" />
                 <div
                   role="group"
                   :aria-label="`Actions for ${row.label}`"
@@ -614,7 +590,7 @@
                 'bg-sage-500 text-white': f.count > 1,
               }"
               :aria-label="`${f.label}`"
-              :title="functionLabelTooltip(guildTooltipRows, fnKey, f.label)"
+              :title="functionLabelTooltip(tooltipPlants, fnKey, f.label)"
             >
               {{ f.label }}
               <span
@@ -639,7 +615,7 @@
                 'bg-sage-500 text-white': l.count > 1,
               }"
               :aria-label="`${l.label}`"
-              :title="layerLabelTooltip(guildTooltipRows, layerKey, l.label)"
+              :title="layerLabelTooltip(tooltipPlants, layerKey, l.label)"
             >
               {{ l.label }}
               <span
@@ -652,10 +628,10 @@
           </div>
         </div>
       </div>
-      <GuildSeasonStrip
-        :harvest="guildMonthPhenologyCounts.harvest"
-        :blooming="guildMonthPhenologyCounts.blooming"
-        :tooltip-rows="guildTooltipRows"
+      <PlantPhenologyCalendar
+        show-section-label
+        calendar-aria-label="Guild harvest and bloom by month"
+        :season-groups="guildSeasonGroups"
       />
       <div class="flex flex-col w-full items-start gap-1 pt-1">
         <GuildCardSectionLabel>Observations</GuildCardSectionLabel>

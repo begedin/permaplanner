@@ -6,7 +6,6 @@ import {
   CATALOG_MONTH_LABELS_2,
   formatMonthPeriod,
   formatPhenologySummary,
-  harvestBloomMonthCountsForPhenologies,
   isMonthInCatalogPeriod,
   mergeSpeciesCultivarPhenology,
   phenologySummaryForPlant,
@@ -113,14 +112,6 @@ it('resolves guild calendar to harvest when present else bloom', () => {
     end: 6,
   });
   expect(resolveGuildCalendarPeriod({})).toBeNull();
-});
-
-it('aggregates harvest and bloom month counts across phenology rows', () => {
-  const apple = resolvePhenology('apple', null);
-  const { harvest, blooming } = harvestBloomMonthCountsForPhenologies([apple, apple]);
-  expect(harvest[7]).toBe(2);
-  expect(harvest[6]).toBe(0);
-  expect(blooming[3]).toBe(2);
 });
 
 it('uses the bloom calendar for sterile snowball viburnum', () => {

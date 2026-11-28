@@ -2,8 +2,7 @@ import { computed, type Ref } from 'vue';
 import type { GuildFunction, GuildLayer } from './gardenTypes';
 import { buildGroupedGuildPlants } from './guildPlantGroups';
 import { formatGuildMapDimensions, pathBounds } from './guildPathBounds';
-import { harvestBloomMonthCountsForPhenologies, resolvePhenology } from './plantCatalog';
-import { guildPlantTooltipRows } from './guildPlantTooltips';
+import { groupPlantsForSeason } from './plantSeasonGroups';
 import { plantGuildGroupEnglishLabel } from './resolvePlant';
 import { useGardenStore } from './useGardenStore';
 import { useMapScaleStore } from './useMapScaleStore';
@@ -20,9 +19,7 @@ export const useGuildSummary = (guildId: Ref<string>) => {
   });
 
   const groupedGuildPlants = computed(() =>
-    buildGroupedGuildPlants(guild.value.plants, (plantId) =>
-      garden.resolvedPlant(plantId),
-    ),
+    buildGroupedGuildPlants(guild.value.plants, garden.resolvedPlant),
   );
 
   const guildFunctions = computed(() => {
@@ -38,12 +35,11 @@ export const useGuildSummary = (guildId: Ref<string>) => {
       medicinal: { label: 'Medicinal', count: 0 },
     } satisfies Record<GuildFunction, { label: string; count: number }>;
 
-    guild.value.plants.forEach((thing) => {
-      const plant = garden.resolvedPlant(thing.plantId);
-      plant.functions.forEach((f) => {
-        functionsByName[f].count++;
-      });
-    });
+    for (const { representativeResolved, count } of groupedGuildPlants.value) {
+      for (const fn of new Set(representativeResolved.functions)) {
+        functionsByName[fn].count += count;
+      }
+    }
 
     return functionsByName;
   });
@@ -59,12 +55,11 @@ export const useGuildSummary = (guildId: Ref<string>) => {
       root: { label: 'Root', count: 0 },
     } satisfies Record<GuildLayer, { label: string; count: number }>;
 
-    guild.value.plants.forEach((thing) => {
-      const plant = garden.resolvedPlant(thing.plantId);
-      plant.layers.forEach((layer) => {
-        layersByName[layer].count++;
-      });
-    });
+    for (const { representativeResolved, count } of groupedGuildPlants.value) {
+      for (const layer of new Set(representativeResolved.layers)) {
+        layersByName[layer].count += count;
+      }
+    }
 
     return layersByName;
   });
@@ -81,20 +76,9 @@ export const useGuildSummary = (guildId: Ref<string>) => {
     );
   });
 
-  const guildTooltipRows = computed(() =>
-    guildPlantTooltipRows(
-      guild.value.plants.map((thing) => thing.plantId),
-      (plantId) => garden.resolvedPlant(plantId),
-    ),
+  const guildSeasonGroups = computed(() =>
+    groupPlantsForSeason(guild.value.plants, garden.resolvedPlant),
   );
-
-  const guildMonthPhenologyCounts = computed(() => {
-    const phenologies = guild.value.plants.map((thing) => {
-      const rp = garden.resolvedPlant(thing.plantId);
-      return resolvePhenology(rp.speciesId, rp.cultivarId);
-    });
-    return harvestBloomMonthCountsForPhenologies(phenologies);
-  });
 
   const compactPlantTags = computed(() =>
     groupedGuildPlants.value.map((row) => ({
@@ -111,8 +95,7 @@ export const useGuildSummary = (guildId: Ref<string>) => {
     guildLayers,
     placedOnMap,
     guildMapSizeLabel,
-    guildTooltipRows,
-    guildMonthPhenologyCounts,
+    guildSeasonGroups,
     compactPlantTags,
   };
 };

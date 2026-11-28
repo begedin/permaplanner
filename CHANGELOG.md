@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.41.4
+
+- [FIX] The garden footer, guild view, and plant calendar use the same plant counts for harvest and bloom colors and tooltips. Trees of the same variety count together even when they come from separate plant records.
+- [FIX] Guild badges count each plant once per function and layer, even when a saved record lists a trait twice.
+
 ## 0.41.3
 
 - [FIX] The editor opens the garden you create or import without waiting for another garden list request.

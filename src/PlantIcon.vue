@@ -7,7 +7,7 @@
   defineOptions({ inheritAttrs: false });
 
   const props = defineProps<{
-    plant: Plant;
+    plant: Pick<Plant, 'iconId'>;
   }>();
 
   const symbolHref = computed(() => `#plant-icon-${props.plant.iconId}`);

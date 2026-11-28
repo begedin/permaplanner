@@ -7,25 +7,16 @@
   import ObservationFeed from './ObservationFeed.vue';
   import { useGardenSessionStore } from './stores/useGardenSessionStore';
 
-  import {
-    type CalendarCultivarRow,
-    formatSpeciesCounts,
-    guildSpeciesCounts,
-    guildSpeciesTooltipRows,
-    listCalendarCultivarsForSpecies,
-  } from './calendarGardenPlants';
+  import { formatSpeciesCounts } from './calendarGardenPlants';
   import CalendarSpeciesCard from './CalendarSpeciesCard.vue';
   import CalendarTabHeader from './CalendarTabHeader.vue';
-  import GrowthPhaseIcon from './GrowthPhaseIcon.vue';
+  import PlantGroupCondition from './PlantGroupCondition.vue';
   import GuildCardSectionLabel from './GuildCardSectionLabel.vue';
   import PlantIcon from './PlantIcon.vue';
   import PlantPhenologyCalendar from './PlantPhenologyCalendar.vue';
-  import PlantVigorIcon from './PlantVigorIcon.vue';
-  import UiIcon from './uiIcons/UiIcon.vue';
-  import { phenologySummaryForPlant } from './plantCatalog';
+  import { formatPhenologySummary } from './plantCatalog';
   import { useCalendarSearchStore } from './useCalendarSearchStore';
   import { useCalendarSelection } from './useCalendarSelection';
-  import { useGardenStore } from './useGardenStore';
 
   const calendarSidebarWidth = '20rem';
 
@@ -33,12 +24,6 @@
     layout: { type: 'spring', stiffness: 400, damping: 38 },
   } as const;
 
-  const cultivarRowShowsHeaderExtras = (row: CalendarCultivarRow): boolean =>
-    row.headerPhaseSlots.length > 0 || row.showPhaseOverflow || row.averageVigor !== null;
-
-  const resolveGardenPlant = (id: string) => garden.resolvedPlant(id);
-
-  const garden = useGardenStore();
   const { selectedSpeciesId, selectSpecies } = useCalendarSelection();
   const { searchQuery, speciesRows, filteredSpeciesRows, hasSearchQuery } = storeToRefs(
     useCalendarSearchStore(),
@@ -54,44 +39,6 @@
 
   const selectedSpeciesRow = computed(() =>
     speciesRows.value.find((row) => row.speciesId === selectedSpeciesId.value),
-  );
-
-  const cultivarRows = computed(() => {
-    const speciesId = selectedSpeciesId.value;
-    if (!speciesId) {
-      return [];
-    }
-    return listCalendarCultivarsForSpecies(
-      garden.plants,
-      speciesId,
-      garden.guilds,
-      (id) => garden.resolvedPlant(id),
-    );
-  });
-
-  const selectedSummaryCounts = computed(() => {
-    const speciesId = selectedSpeciesId.value;
-    if (!speciesId) {
-      return { cultivarCount: 0, plantCount: 0 };
-    }
-    return guildSpeciesCounts(garden.guilds, speciesId, (id) => garden.resolvedPlant(id));
-  });
-
-  const detailAggregatedTooltipRows = computed(() => {
-    const speciesId = selectedSpeciesId.value;
-    if (!speciesId) {
-      return [];
-    }
-    return guildSpeciesTooltipRows(garden.guilds, speciesId, resolveGardenPlant);
-  });
-
-  const speciesTooltipRowsById = computed(() =>
-    Object.fromEntries(
-      speciesRows.value.map((row) => [
-        row.speciesId,
-        guildSpeciesTooltipRows(garden.guilds, row.speciesId, resolveGardenPlant),
-      ]),
-    ),
   );
 
   const asideMotionStyle = computed((): Record<string, string> => {
@@ -207,9 +154,9 @@
               >
                 <CalendarSpeciesCard
                   :row="row"
-                  :tooltip-rows="speciesTooltipRowsById[row.speciesId] ?? []"
                   :search-query="searchQuery"
                   :fill-cell="!selectedSpeciesId"
+                  :selected="selectedSpeciesId === row.speciesId"
                   @select="selectSpecies"
                 />
               </motion.div>
@@ -233,15 +180,7 @@
               <div class="flex flex-row items-center gap-2">
                 <PlantIcon
                   class="size-10 shrink-0"
-                  :plant="{
-                    ...selectedSpeciesRow,
-                    id: selectedSpeciesRow.speciesId,
-                    speciesId: selectedSpeciesRow.speciesId,
-                    cultivarId: null,
-                    cultivar: null,
-                    functions: [],
-                    layers: [],
-                  }"
+                  :plant="selectedSpeciesRow"
                 />
                 <div class="min-w-0">
                   <h2 class="text-lg font-medium text-ink-800 truncate">
@@ -250,8 +189,8 @@
                   <p class="text-sm text-ink-500">
                     {{
                       formatSpeciesCounts(
-                        selectedSummaryCounts.cultivarCount,
-                        selectedSummaryCounts.plantCount,
+                        selectedSpeciesRow.cultivarCount,
+                        selectedSpeciesRow.plantCount,
                       )
                     }}
                     in your garden
@@ -260,76 +199,43 @@
               </div>
 
               <PlantPhenologyCalendar
-                :tooltip-rows="detailAggregatedTooltipRows"
+                :season-groups="selectedSpeciesRow.seasonGroups"
                 calendar-aria-label="Aggregated harvest and bloom by month"
               />
 
               <div class="flex flex-col gap-3">
                 <GuildCardSectionLabel>Cultivars</GuildCardSectionLabel>
                 <article
-                  v-for="row in cultivarRows"
-                  :key="row.userPlantId"
+                  v-for="group in selectedSpeciesRow.seasonGroups"
+                  :key="group.resolved.id"
                   class="paper-card p-3 flex flex-col gap-2"
-                  :aria-label="row.label"
+                  :aria-label="group.cultivarLabel"
                 >
                   <div class="flex flex-row items-center gap-2 min-w-0">
                     <PlantIcon
                       class="size-8 shrink-0"
-                      :plant="row.resolved"
+                      :plant="group.resolved"
                     />
                     <div class="min-w-0 flex-1 flex flex-col gap-0">
                       <span class="truncate text-sm font-medium text-ink-800">
-                        {{ row.label }}
+                        {{ group.cultivarLabel }}
                       </span>
                       <span
-                        v-if="
-                          phenologySummaryForPlant(
-                            row.resolved.speciesId,
-                            row.resolved.cultivarId,
-                          )
-                        "
+                        v-if="formatPhenologySummary(group.phenology)"
                         class="text-[10px] leading-tight text-ink-500"
                       >
-                        {{
-                          phenologySummaryForPlant(
-                            row.resolved.speciesId,
-                            row.resolved.cultivarId,
-                          )
-                        }}
+                        {{ formatPhenologySummary(group.phenology) }}
                       </span>
                     </div>
-                    <div
-                      v-if="cultivarRowShowsHeaderExtras(row)"
-                      class="flex flex-row items-center gap-0.5 shrink-0"
-                      aria-label="Plant condition"
-                    >
-                      <GrowthPhaseIcon
-                        v-for="slot in row.headerPhaseSlots"
-                        :key="slot.thingId"
-                        :phase="slot.phase"
-                      />
-                      <UiIcon
-                        v-if="row.showPhaseOverflow"
-                        name="ellipsis"
-                        class="hidden size-4 shrink-0 text-ink-400 sm:block"
-                        :title="`${row.guildInstanceCount - 8} more plants`"
-                        aria-label="More plants"
-                      />
-                      <PlantVigorIcon
-                        v-if="row.averageVigor"
-                        :vigor="row.averageVigor"
-                        class="ml-1"
-                      />
-                    </div>
+                    <PlantGroupCondition :instances="group.instances" />
                   </div>
                   <p class="text-xs text-ink-500">
-                    {{ row.guildInstanceCount }}
-                    {{ row.guildInstanceCount === 1 ? 'plant' : 'plants' }} in guilds
+                    {{ group.count }}
+                    {{ group.count === 1 ? 'plant' : 'plants' }} in guilds
                   </p>
                   <PlantPhenologyCalendar
-                    :tooltip-rows="row.tooltipRows"
-                    :show-section-label="false"
-                    :calendar-aria-label="`${row.label} harvest and bloom by month`"
+                    :season-groups="[group]"
+                    :calendar-aria-label="`${group.cultivarLabel} harvest and bloom by month`"
                   />
                 </article>
               </div>

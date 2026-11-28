@@ -1,4 +1,4 @@
-import { defineStore, storeToRefs } from 'pinia';
+import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 
 import { listGardenSpecies } from './calendarGardenPlants';
@@ -7,12 +7,9 @@ import { useGardenStore } from './useGardenStore';
 
 export const useCalendarSearchStore = defineStore('calendarSearch', () => {
   const garden = useGardenStore();
-  const { guilds } = storeToRefs(garden);
   const searchQuery = ref('');
 
-  const speciesRows = computed(() =>
-    listGardenSpecies(guilds.value, (id) => garden.resolvedPlant(id)),
-  );
+  const speciesRows = computed(() => listGardenSpecies(garden.seasonGroups));
 
   const filteredSpeciesRows = computed(() =>
     searchGardenSpecies(speciesRows.value, searchQuery.value),

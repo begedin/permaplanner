@@ -1,4 +1,9 @@
-import { createGrannySmiths, importLayoutGarden } from './fixtures/guildLayout';
+import type { Locator } from '@playwright/test';
+import {
+  createGrannySmiths,
+  importLayoutGarden,
+  layoutTest,
+} from './fixtures/guildLayout';
 import {
   collectBrowserErrors,
   registerAndReachImport,
@@ -76,6 +81,81 @@ test.describe('calendar tab', () => {
     await expect(plantList.getByRole('button', { name: /Apple \(/ })).toBeVisible();
   });
 });
+
+// A browser must compare the rendered color as the gardener moves between views.
+layoutTest(
+  'shows one harvest count and separate guild trait counts for two records of the same variety',
+  async ({ page }) => {
+    const apples = createGrannySmiths();
+    const second = {
+      plant: {
+        ...apples.plant,
+        id: 'other-granny-smith',
+        cultivarOverride: { name: ' ' },
+      },
+      individuals: ['third', 'fourth', 'fifth'].map((id) => ({
+        ...apples.individuals[0]!,
+        id,
+        observations: [],
+      })),
+    };
+    apples.plant.speciesOverride = { name: 'Apple ' };
+    apples.plant.cultivarOverride = {
+      name: 'Granny Smith ',
+      functions: ['medicinal', 'medicinal'],
+      layers: ['shrub', 'shrub'],
+    };
+    apples.individuals[0]!.growthPhase = 'young';
+    apples.individuals[0]!.vigor = 4;
+    second.individuals[0]!.growthPhase = 'established';
+    second.individuals[0]!.vigor = 5;
+    await importLayoutGarden(page, [apples, second]);
+    await openNavTab(page, 'Guilds');
+    const guild = page
+      .getByRole('complementary', { name: 'Guild list' })
+      .getByRole('article', { name: 'Orchard' });
+    const expectAppleHarvest = async (chart: Locator) => {
+      const august = chart
+        .getByRole('group', { name: 'Harvest by month' })
+        .getByRole('listitem')
+        .nth(7);
+      await expect(august).toHaveAttribute(
+        'title',
+        'Aug harvest: Apple (Malus domestica), Granny Smith ×5',
+      );
+      await expect(august).toHaveCSS('background-color', 'rgb(106, 154, 90)');
+    };
+    await expectAppleHarvest(guild);
+    await guild.click();
+    const guildDetails = page.getByRole('region', { name: 'Guild details' });
+    await expect(guildDetails.getByTitle(/^Medicinal: .*×2$/)).toHaveText(
+      /Medicinal\s*2$/,
+    );
+    await expect(guildDetails.getByTitle(/^Shrub: .*×2$/)).toHaveText(/Shrub\s*2$/);
+    await expect(guildDetails.getByLabel('Understory', { exact: true })).toHaveText(
+      /Understory\s*3$/,
+    );
+    await expectAppleHarvest(guildDetails);
+    await page.getByRole('button', { name: 'Season', exact: true }).click();
+    await expectAppleHarvest(page.getByLabel('Garden overview', { exact: true }));
+
+    await openNavTab(page, 'Calendar');
+    await page.getByRole('link', { name: 'Plant calendar' }).click();
+    const apple = page.getByRole('button', { name: /Apple .*1 cultivar · 5 plants/ });
+    await expectAppleHarvest(apple);
+    await apple.click();
+    const details = page.getByRole('region', { name: 'Plant calendar details' });
+    await expectAppleHarvest(details.getByLabel('Aggregated harvest and bloom by month'));
+    const card = details.getByRole('article', { name: 'Granny Smith', exact: true });
+    await expect(card).toHaveCount(1);
+    await expectAppleHarvest(card);
+    await expect(card.getByRole('img', { name: 'Phase: Young' })).toBeVisible();
+    await expect(card.getByRole('img', { name: 'Phase: Established' })).toBeVisible();
+    await expect(
+      card.getByRole('meter', { name: 'Average condition: Thriving' }),
+    ).toBeVisible();
+  },
+);
 
 test('records, edits, and reloads observations across the garden', async ({ page }) => {
   await createNewPlanThroughGate(page);

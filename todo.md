@@ -2,9 +2,12 @@
 
 ## Architecture review
 
-- [ ] 4. Use the grouped plant counts and the same season chart in the footer, guild view, and plant calendar. Five trees of one variety must give the same harvest color and tooltip count in all three views.
 - [ ] 5. Select only the ID, name, sync revision, and update time for the HTTP and MCP garden lists. Select only the owned garden ID to list or create share links.
 - [ ] 6. Remove the `LegacyImport` and `LocalFile` forwarding modules. Have the import controller supply the default name and call `Gardens.create_garden` directly. Keep the current validation responses.
+
+## Guild badges
+
+- [x] Count each function and layer once per plant when a saved override repeats a trait.
 
 ## Garden reads
 

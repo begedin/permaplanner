@@ -1,12 +1,5 @@
 import type { GardenThing, Plant } from './gardenTypes';
-import {
-  averagePlantVigor,
-  type GrowthPhase,
-  type PlantVigor,
-} from './guildPlantInstanceStatus';
 import { plantGuildGroupLabel } from './resolvePlant';
-
-export const GROUP_HEADER_MAX_PHASE_ICONS = 8;
 
 export type GuildPlantGroupRow = {
   plantId: string;
@@ -14,13 +7,7 @@ export type GuildPlantGroupRow = {
   count: number;
   instances: readonly GardenThing[];
   representativeResolved: Plant;
-  headerPhaseSlots: { thingId: string; phase: GrowthPhase }[];
-  showPhaseOverflow: boolean;
-  averageVigor: PlantVigor | null;
 };
-
-export const plantGroupRowShowsHeaderExtras = (row: GuildPlantGroupRow): boolean =>
-  row.headerPhaseSlots.length > 0 || row.showPhaseOverflow || row.averageVigor !== null;
 
 export const buildGroupedGuildPlants = (
   things: readonly GardenThing[],
@@ -41,13 +28,6 @@ export const buildGroupedGuildPlants = (
       count: group.length,
       instances: group,
       representativeResolved: plant,
-      headerPhaseSlots: group
-        .slice(0, GROUP_HEADER_MAX_PHASE_ICONS)
-        .flatMap((t) =>
-          t.growthPhase !== undefined ? [{ thingId: t.id, phase: t.growthPhase }] : [],
-        ),
-      showPhaseOverflow: group.length > GROUP_HEADER_MAX_PHASE_ICONS,
-      averageVigor: averagePlantVigor(group.map((t) => t.vigor)),
     };
   });
 

@@ -170,33 +170,6 @@ export const isMonthInCatalogPeriod = (
   return month >= start || month <= end;
 };
 
-const addPeriodToMonthCounts = (
-  counts: number[],
-  period: CatalogMonthPeriod | undefined,
-): void => {
-  if (!period) {
-    return;
-  }
-  for (let m = 1; m <= 12; m++) {
-    if (isMonthInCatalogPeriod(m, period)) {
-      counts[m - 1]++;
-    }
-  }
-};
-
-/** Per calendar month, how many plant rows fall in harvest / blooming windows (same counting as guild cards). */
-export const harvestBloomMonthCountsForPhenologies = (
-  phenologies: CatalogPhenology[],
-): { harvest: number[]; blooming: number[] } => {
-  const harvest = Array.from({ length: 12 }, () => 0);
-  const blooming = Array.from({ length: 12 }, () => 0);
-  for (const ph of phenologies) {
-    addPeriodToMonthCounts(harvest, ph.harvest);
-    addPeriodToMonthCounts(blooming, ph.blooming);
-  }
-  return { harvest, blooming };
-};
-
 /** Guild calendar: harvest months when available; otherwise blooming months. */
 export const resolveGuildCalendarPeriod = (
   ph: CatalogPhenology,

@@ -1,4 +1,3 @@
-import type { DeepReadonly } from 'vue';
 import {
   createRouter,
   createWebHistory,
@@ -8,8 +7,7 @@ import {
   type RouterHistory,
 } from 'vue-router';
 
-import { speciesIsPlacedInGuilds } from './calendarGardenPlants';
-import type { Guild, Plant } from './gardenTypes';
+import { findPlacedSpecies } from './calendarGardenPlants';
 import { useAuthStore } from './stores/useAuthStore';
 import { needsGardenSetup } from './useAuthGate';
 import { useGardenStore } from './useGardenStore';
@@ -44,16 +42,13 @@ const publicRouteNames = new Set([
   routeNames.privacy,
 ]);
 
-const selectionRedirect = (
-  to: RouteLocationNormalized,
-  guilds: DeepReadonly<Guild[]>,
-  resolvePlant: (id: string) => Plant,
-): RouteLocationRaw | undefined => {
+const selectionRedirect = (to: RouteLocationNormalized): RouteLocationRaw | undefined => {
   if (useGardenSessionStore().isBootstrapping) {
     return undefined;
   }
 
   if (to.name === routeNames.guildsDetail || to.name === routeNames.guildLayout) {
+    const guilds = useGardenStore().guilds;
     const guildId = routeParam(to.params, 'guildId');
     if (guildId && !guilds.some((guild) => guild.id === guildId)) {
       return { name: routeNames.guilds };
@@ -68,7 +63,7 @@ const selectionRedirect = (
 
   if (to.name === routeNames.calendarDetail) {
     const speciesId = routeParam(to.params, 'speciesId');
-    if (speciesId && !speciesIsPlacedInGuilds(guilds, speciesId, resolvePlant)) {
+    if (speciesId && !findPlacedSpecies(useGardenStore().seasonGroups, speciesId)) {
       return { name: routeNames.calendar };
     }
   }
@@ -182,8 +177,7 @@ export const createAppRouter = (history: RouterHistory = createWebHistory()) => 
       return { name: routeNames.import, replace: true };
     }
 
-    const garden = useGardenStore();
-    return selectionRedirect(to, garden.guilds, (id) => garden.resolvedPlant(id)) ?? true;
+    return selectionRedirect(to) ?? true;
   });
 
   return router;
