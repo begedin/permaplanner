@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.41.6
+
+- [CHANGE] The server supplies the default name “Imported garden” when an imported file has no name before the `.json` extension.
+
 ## 0.41.5
 
 - [CHANGE] The editor and MCP read only summary fields when listing gardens. Listing or creating share links now reads only the garden ID to check ownership.

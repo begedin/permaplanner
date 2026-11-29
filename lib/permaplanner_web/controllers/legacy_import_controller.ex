@@ -2,10 +2,14 @@ defmodule PermaplannerWeb.LegacyImportController do
   use PermaplannerWeb, :controller
 
   alias Permaplanner.Gardens
-  alias Permaplanner.LegacyImport
 
   def local(conn, params) do
-    case LegacyImport.import_local(conn.assigns.current_user, params) do
+    attrs = %{
+      "name" => params["name"] || "Imported garden",
+      "document" => params["document"]
+    }
+
+    case Gardens.create_garden(conn.assigns.current_user, attrs) do
       {:ok, garden} ->
         conn |> put_status(:created) |> json(%{garden: Gardens.garden_json(garden)})
 

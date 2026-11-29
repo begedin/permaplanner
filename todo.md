@@ -1,9 +1,5 @@
 # PermaPlanner project tracker
 
-## Architecture review
-
-- [ ] 6. Remove the `LegacyImport` and `LocalFile` forwarding modules. Have the import controller supply the default name and call `Gardens.create_garden` directly. Keep the current validation responses.
-
 ## Observation drafts and sync
 
 - [ ] Save drafts and pending observations on the phone. Keep them when the grower switches apps or restarts the app. Show “Saved on this phone” until the server confirms the save, then show “Synced.”

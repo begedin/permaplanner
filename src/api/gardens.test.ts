@@ -6,6 +6,7 @@ import { type GardenDocument } from '../gardenDocument';
 import {
   importJsonText,
   importGardenDocument as importLocalDocument,
+  pickAndImportLocalFile,
 } from '../legacyImport/localFile';
 import { buildLocalPlanJsonText } from '../permaplannerFileExport';
 import { GARDEN_DOCUMENT_VERSION } from '../gardenDocument';
@@ -161,6 +162,15 @@ it.each([document, splitDocument])(
     });
   },
 );
+
+it('omits the garden name when the selected file is named .json', async () => {
+  const file = new File([JSON.stringify(document)], '.json');
+  vi.stubGlobal('showOpenFilePicker', async () => [{ getFile: async () => file }]);
+  fetchMock.mockResolvedValueOnce(Response.json({ garden: { id: 'garden1', document } }));
+
+  await pickAndImportLocalFile();
+  expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ document });
+});
 
 it('matches split geometry by id without mutating the input', async () => {
   const input = structuredClone(splitDocument);

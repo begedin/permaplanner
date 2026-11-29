@@ -184,6 +184,6 @@ export const pickAndImportLocalFile = async (): Promise<gardensApi.GardenRecord>
     multiple: false,
   });
   const file = await handle.getFile();
-  const stem = file.name.replace(/\.json$/i, '') || 'Imported garden';
-  return importJsonText(await file.text(), { name: stem });
+  const stem = file.name.replace(/\.json$/i, '');
+  return importJsonText(await file.text(), { name: stem || undefined });
 };

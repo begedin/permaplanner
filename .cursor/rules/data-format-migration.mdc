@@ -2,7 +2,6 @@
 description: The frontend matches the backend contract; file import handles split guild layouts.
 globs:
   - lib/permaplanner/gardens/garden.ex
-  - lib/permaplanner/legacy_import/adapters/local_file.ex
   - priv/repo/migrations/**/*
   - src/legacyImport/localFile.ts
   - src/gardenDocument.ts

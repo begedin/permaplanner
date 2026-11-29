@@ -8,25 +8,21 @@ defmodule PermaplannerWeb.LegacyImportControllerTest do
     user = registered_user!()
     token = Accounts.generate_user_session_token(user)
 
-    conn =
-      conn
-      |> Phoenix.ConnTest.init_test_session(%{})
-      |> Plug.Conn.put_session("user_token", token)
-
-    %{conn: conn, user: user}
+    %{conn: init_test_session(conn, %{"user_token" => token}), user: user}
   end
 
-  test "imports current document version", %{conn: conn} do
-    document = Gardens.default_document()
+  test "imports a current document with the default name", %{conn: conn} do
+    document = Map.put(Gardens.default_document(), "syncRevision", 3)
+    conn = post(conn, "/api/legacy-import/local", %{"document" => document})
 
-    conn =
-      post(conn, "/api/legacy-import/local", %{
-        "document" => document,
-        "name" => "Imported"
-      })
-
-    assert %{"garden" => %{"name" => "Imported", "document" => ^document}} =
+    assert %{"garden" => %{"name" => "Imported garden", "document" => ^document}} =
              json_response(conn, 201)
+  end
+
+  test "rejects an import without a document", %{conn: conn, user: user} do
+    conn = post(conn, "/api/legacy-import/local", %{})
+    assert %{"error" => "invalid_document"} = json_response(conn, 422)
+    assert Gardens.list_gardens(user) == []
   end
 
   test "rejects an imported background above the image size limit", %{conn: conn, user: user} do
@@ -46,13 +42,7 @@ defmodule PermaplannerWeb.LegacyImportControllerTest do
   end
 
   test "rejects unconverted split files", %{conn: conn} do
-    document =
-      Gardens.default_document()
-      |> Map.merge(%{
-        "guilds" => [%{"id" => "g1", "plants" => []}],
-        "guildLocations" => []
-      })
-
+    document = Map.put(Gardens.default_document(), "guildLocations", [])
     conn = post(conn, "/api/legacy-import/local", %{"document" => document})
     assert %{"error" => "invalid_document"} = json_response(conn, 422)
   end
