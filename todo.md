@@ -8,7 +8,6 @@
 
 ## Mobile imports and browser checks
 
-- [ ] Add a standard file input for garden imports when the mobile browser does not support the file picker API.
 - [ ] Add WebKit browser coverage. Check key flows on a real iPhone and Android phone, including installation, launch, and garden import.
 
 ## Tasks and reminders

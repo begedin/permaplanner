@@ -2,7 +2,7 @@
   import { ref } from 'vue';
   import { useRouter } from 'vue-router';
 
-  import { pickAndImportLocalFile } from './legacyImport/localFile';
+  import { importLocalFile } from './legacyImport/localFile';
   import { routeNames } from './router';
   import { useGardenSessionStore } from './stores/useGardenSessionStore';
 
@@ -10,17 +10,18 @@
   const gardenSession = useGardenSessionStore();
 
   const actionError = ref<string | undefined>();
+  const fileInput = ref<HTMLInputElement>();
 
-  const importLocalFile = async () => {
-    actionError.value = undefined;
+  const importSelectedFile = async (event: Event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
     try {
-      const garden = await pickAndImportLocalFile();
+      const garden = await importLocalFile(file);
       gardenSession.activateGardenRecord(garden);
       await router.replace({ name: routeNames.guilds });
     } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') {
-        return;
-      }
       actionError.value = e instanceof Error ? e.message : String(e);
     }
   };
@@ -49,10 +50,18 @@
       </header>
 
       <section class="space-y-3">
+        <input
+          ref="fileInput"
+          type="file"
+          accept=".json,application/json"
+          hidden
+          @click="actionError = undefined"
+          @change="importSelectedFile"
+        />
         <button
           type="button"
           class="w-full btn-soft-primary px-4 py-3 font-medium text-left"
-          @click="importLocalFile"
+          @click="fileInput?.click()"
         >
           Import JSON file…
         </button>

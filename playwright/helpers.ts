@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { expect, Page } from '@playwright/test';
+import { expect, type FileChooser, type Page } from '@playwright/test';
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -123,6 +123,17 @@ export const registerAndReachImport = async (page: Page): Promise<void> => {
 export const createEmptyGarden = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: 'Create empty garden' }).click();
   await waitForMainApp(page);
+};
+
+export const selectGardenFile = async (
+  page: Page,
+  file: Parameters<FileChooser['setFiles']>[0],
+) => {
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: 'Import JSON file…' }).click(),
+  ]);
+  await chooser.setFiles(file);
 };
 
 export const setupAuthenticatedGarden = async (page: Page): Promise<void> => {

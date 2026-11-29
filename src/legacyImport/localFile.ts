@@ -178,12 +178,7 @@ export const importGardenDocument = async (
   return gardensApi.importGardenDocument({ document, name: opts?.name });
 };
 
-export const pickAndImportLocalFile = async (): Promise<gardensApi.GardenRecord> => {
-  const [handle] = await window.showOpenFilePicker({
-    types: [{ accept: { 'application/json': ['.json'] } }],
-    multiple: false,
-  });
-  const file = await handle.getFile();
+export const importLocalFile = async (file: File): Promise<gardensApi.GardenRecord> => {
   const stem = file.name.replace(/\.json$/i, '');
   return importJsonText(await file.text(), { name: stem || undefined });
 };

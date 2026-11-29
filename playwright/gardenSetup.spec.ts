@@ -1,12 +1,22 @@
+import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { importLayoutGarden, layoutTest as test } from './fixtures/guildLayout';
-import { createEmptyGarden, openPlanSessionDrawer } from './helpers';
-import { expect } from './test';
+import { layoutTest as test } from './fixtures/guildLayout';
+import {
+  createEmptyGarden,
+  openPlanSessionDrawer,
+  registerAndReachImport,
+  selectGardenFile,
+  waitForMainApp,
+} from './helpers';
+import { expect, test as baseTest } from './test';
+
+const selectPlan = (page: Page) =>
+  selectGardenFile(page, join(import.meta.dirname, 'fixtures', 'emptyPlan.json'));
 
 // Each case needs a fresh account and the real API to verify the redirect and request count.
 for (const [action, name, openGarden] of [
   ['creation', 'My garden', createEmptyGarden],
-  ['import', 'layout', (page: Page) => importLayoutGarden(page, [])],
+  ['import', 'emptyPlan', selectPlan],
 ] as const) {
   test(`opens the editor after ${action} with one list request`, async ({ page }) => {
     let listRequests = 0;
@@ -28,3 +38,18 @@ for (const [action, name, openGarden] of [
     expect(listRequests).toBe(1);
   });
 }
+
+// A real browser decides whether selecting the same file triggers another import.
+baseTest('retries the same garden file after a failed import', async ({ page }) => {
+  await registerAndReachImport(page);
+  await page.route(
+    '**/api/legacy-import/local',
+    (route) => route.fulfill({ status: 503 }),
+    { times: 1 },
+  );
+  await selectPlan(page);
+  await expect(page.getByRole('alert')).toHaveText('API 503');
+
+  await selectPlan(page);
+  await waitForMainApp(page);
+});

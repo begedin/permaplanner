@@ -4,7 +4,12 @@ import type { Locator, Page } from '@playwright/test';
 import type { MapShape } from '../../src/gardenDocument';
 import type { GardenThing, UserPlant } from '../../src/gardenTypes';
 import { rectangleShapePath } from '../../src/mapShapeGeometry';
-import { collectBrowserErrors, registerAndReachImport, waitForMainApp } from '../helpers';
+import {
+  collectBrowserErrors,
+  registerAndReachImport,
+  selectGardenFile,
+  waitForMainApp,
+} from '../helpers';
 import { expect, test } from '../test';
 
 export const layoutTest = test.extend({
@@ -147,19 +152,10 @@ export const importLayoutGarden = async (
       { ...bed, id: 'unmapped', name: 'Unmapped guild', path: [], plants: [] },
     ],
   };
-  await page.evaluate((document) => {
-    Object.defineProperty(window, 'showOpenFilePicker', {
-      configurable: true,
-      value: async () => [
-        {
-          getFile: async () =>
-            new File([JSON.stringify(document)], 'layout.json', {
-              type: 'application/json',
-            }),
-        },
-      ],
-    });
-  }, document);
-  await page.getByRole('button', { name: 'Import JSON file…' }).click();
+  await selectGardenFile(page, {
+    name: 'layout.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(document)),
+  });
   await waitForMainApp(page);
 };

@@ -6,7 +6,7 @@ import { type GardenDocument } from '../gardenDocument';
 import {
   importJsonText,
   importGardenDocument as importLocalDocument,
-  pickAndImportLocalFile,
+  importLocalFile,
 } from '../legacyImport/localFile';
 import { buildLocalPlanJsonText } from '../permaplannerFileExport';
 import { GARDEN_DOCUMENT_VERSION } from '../gardenDocument';
@@ -140,36 +140,29 @@ const splitDocument = {
   })),
 };
 
-it.each([document, splitDocument])(
-  'sends current-format JSON from local file import',
-  async (input) => {
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ garden: { id: 'garden1', document } })),
-    );
-    expect(await importJsonText(JSON.stringify(input), { name: 'Imported' })).toEqual({
-      id: 'garden1',
-      document,
-    });
-    const [path, request] = fetchMock.mock.calls[0]!;
-    expect({
-      path,
-      method: request?.method,
-      body: JSON.parse(String(request?.body)),
-    }).toEqual({
-      path: '/api/legacy-import/local',
-      method: 'POST',
-      body: { document, name: 'Imported' },
-    });
+it.each([
+  { filename: '.json', input: document, body: { document } },
+  {
+    filename: 'Imported.JSON',
+    input: splitDocument,
+    body: { document, name: 'Imported' },
   },
-);
+])('imports $filename in the current format', async ({ filename, input, body }) => {
+  const garden = { id: 'garden1', document };
+  fetchMock.mockResolvedValueOnce(Response.json({ garden }));
+  const file = new File([JSON.stringify(input)], filename);
 
-it('omits the garden name when the selected file is named .json', async () => {
-  const file = new File([JSON.stringify(document)], '.json');
-  vi.stubGlobal('showOpenFilePicker', async () => [{ getFile: async () => file }]);
-  fetchMock.mockResolvedValueOnce(Response.json({ garden: { id: 'garden1', document } }));
-
-  await pickAndImportLocalFile();
-  expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ document });
+  expect(await importLocalFile(file)).toEqual(garden);
+  const [path, request] = fetchMock.mock.calls[0]!;
+  expect({
+    path,
+    method: request?.method,
+    body: JSON.parse(String(request?.body)),
+  }).toEqual({
+    path: '/api/legacy-import/local',
+    method: 'POST',
+    body,
+  });
 });
 
 it('matches split geometry by id without mutating the input', async () => {

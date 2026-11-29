@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.41.7
+
+- [FIX] Garden import uses the standard file chooser on phones and desktops. You can select the same JSON file again after a failed import.
+
 ## 0.41.6
 
 - [CHANGE] The server supplies the default name “Imported garden” when an imported file has no name before the `.json` extension.
