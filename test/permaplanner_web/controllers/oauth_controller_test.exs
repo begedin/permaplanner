@@ -5,15 +5,12 @@ defmodule PermaplannerWeb.OAuthControllerTest do
   alias Permaplanner.{Accounts, Repo}
   alias Permaplanner.MCP.{Credential, Grant, OAuth}
 
-  setup do
+  setup %{conn: conn} do
     configure_oauth()
     user = user!()
 
-    conn =
-      build_conn()
-      |> init_test_session(%{"user_token" => Accounts.generate_user_session_token(user)})
-
-    %{user: user, conn: conn}
+    token = Accounts.generate_user_session_token(user)
+    %{user: user, conn: init_test_session(conn, %{"user_token" => token})}
   end
 
   test "publishes discovery metadata and requires sign-in and explicit consent", %{conn: conn} do
@@ -30,16 +27,16 @@ defmodule PermaplannerWeb.OAuthControllerTest do
 
     assert resource == OAuth.resource()
 
-    assert build_conn() |> get("/oauth/authorize", authorization_params()) |> html_response(200) =~
-             "Sign in"
+    params = authorization_params()
 
-    assert conn |> get("/oauth/authorize", authorization_params()) |> html_response(200) =~
+    assert build_conn() |> get("/oauth/authorize", params) |> html_response(200) =~ "Sign in"
+
+    assert conn |> get("/oauth/authorize", params) |> html_response(200) =~
              "Allow read access"
 
     assert Repo.aggregate(Grant, :count) == 0
 
-    response =
-      post(conn, "/oauth/authorize", Map.put(authorization_params(), "decision", "allow"))
+    response = post(conn, "/oauth/authorize", Map.put(params, "decision", "allow"))
 
     query = response |> redirected_to() |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
     assert %{"code" => _, "state" => "client-state", "iss" => issuer} = query
@@ -50,6 +47,8 @@ defmodule PermaplannerWeb.OAuthControllerTest do
   test "rejects invalid authorization requests and returns denial to a validated callback", %{
     conn: conn
   } do
+    params = authorization_params()
+
     for changes <- [
           %{"redirect_uri" => "https://evil.example"},
           %{"client_id" => "unknown"},
@@ -58,25 +57,26 @@ defmodule PermaplannerWeb.OAuthControllerTest do
           %{"resource" => "https://other.example/mcp"}
         ] do
       assert conn
-             |> get("/oauth/authorize", Map.merge(authorization_params(), changes))
+             |> get("/oauth/authorize", Map.merge(params, changes))
              |> json_response(400)
     end
 
     denied =
       conn
-      |> post("/oauth/authorize", Map.put(authorization_params(), "decision", "deny"))
+      |> post("/oauth/authorize", Map.put(params, "decision", "deny"))
       |> redirected_to()
 
     assert denied =~ "error=access_denied"
     assert Repo.aggregate(Grant, :count) == 0
 
     assert build_conn()
-           |> post("/oauth/authorize", Map.put(authorization_params(), "decision", "allow"))
+           |> post("/oauth/authorize", Map.put(params, "decision", "allow"))
            |> json_response(401)
   end
 
   test "browser consent enforces CSRF", %{conn: conn} do
-    page = get(conn, "/oauth/authorize", authorization_params())
+    params = authorization_params()
+    page = get(conn, "/oauth/authorize", params)
     [_, csrf] = Regex.run(~r/name="_csrf_token" value="([^"]+)"/, html_response(page, 200))
 
     conn =
@@ -84,17 +84,14 @@ defmodule PermaplannerWeb.OAuthControllerTest do
       |> recycle()
       |> Plug.Conn.put_private(:plug_skip_csrf_protection, false)
 
-    approved =
-      post(
-        conn,
-        "/oauth/authorize",
-        Map.merge(authorization_params(), %{"decision" => "allow", "_csrf_token" => csrf})
-      )
+    approval = Map.put(params, "decision", "allow")
 
-    assert redirected_to(approved) =~ "code="
+    assert conn
+           |> post("/oauth/authorize", Map.put(approval, "_csrf_token", csrf))
+           |> redirected_to() =~ "code="
 
     assert_raise Plug.CSRFProtection.InvalidCSRFTokenError, fn ->
-      post(conn, "/oauth/authorize", Map.put(authorization_params(), "decision", "allow"))
+      post(conn, "/oauth/authorize", approval)
     end
   end
 

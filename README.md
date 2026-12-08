@@ -249,6 +249,19 @@ user-chosen and is not stored. Background image bytes and UI preferences are omi
 Reads always use the latest server-saved document; unsynced browser edits are unavailable.
 The catalog is compiled from `src/data/plantCatalog.json` and included in releases.
 
+### Preview the MCP connect screen
+
+Start the regular development server with `npm run dev:plain` and open
+[the consent screen](http://localhost:8080/dev/mcp). Phoenix serves the same
+template and stylesheet as the real connection screen. The preview uses sample
+data and needs no sign-in, MCP client, or frontend build.
+
+Open [sign-in](http://localhost:8080/dev/mcp/signed-out),
+[active connections](http://localhost:8080/dev/mcp/oauth/connections), or
+[no connections](http://localhost:8080/dev/mcp/empty) to review a specific state.
+Allow, Cancel, and Revoke show the corresponding sample state. Refresh after edits.
+Phoenix registers these routes only in development.
+
 ### Server configuration
 
 1. Apply the migration with `mix ecto.migrate` (Fly releases run migrations normally).

@@ -60,6 +60,13 @@ defmodule PermaplannerWeb.Router do
     delete "/mcp", MCPController, :unsupported
   end
 
+  if Application.compile_env(:permaplanner, :dev_routes, false) do
+    scope "/dev" do
+      pipe_through :oauth_browser
+      forward "/mcp", PermaplannerWeb.MCPPreview
+    end
+  end
+
   scope "/oauth", PermaplannerWeb do
     pipe_through :oauth_browser
     get "/authorize", OAuthController, :authorize

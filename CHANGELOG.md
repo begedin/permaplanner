@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.41.8
+
+- [CHANGE] The MCP connection screen shows which garden data an app can read. From Manage connections, you can return to the same consent request after revoking access.
+- [CHANGE] Preview the connection screen with sample data at `/dev/mcp` on the Phoenix development server.
+
 ## 0.41.7
 
 - [FIX] Garden import uses the standard file chooser on phones and desktops. You can select the same JSON file again after a failed import.

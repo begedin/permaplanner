@@ -1,5 +1,7 @@
 import Config
 
+config :permaplanner, :dev_routes, true
+
 config :permaplanner, Permaplanner.Repo,
   username: "postgres",
   password: "postgres",

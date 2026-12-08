@@ -2,6 +2,7 @@ defmodule PermaplannerWeb.OAuthController do
   use PermaplannerWeb, :controller
   alias Permaplanner.MCP.OAuth
   alias Permaplanner.Accounts.User
+  alias PermaplannerWeb.OAuthHTML
 
   @authorization_keys ~w(client_id redirect_uri response_type resource scope code_challenge code_challenge_method state)
 
@@ -58,19 +59,23 @@ defmodule PermaplannerWeb.OAuthController do
     end
   end
 
-  def connections(conn, _) do
+  def connections(conn, params) do
     user = confirmed_user(conn)
-    page(conn, nil, %{}, if(user, do: OAuth.connections(user), else: []))
+
+    connections = if user, do: OAuth.connections(user), else: []
+    page(conn, nil, Map.take(params, @authorization_keys), connections)
   end
 
-  def disconnect(conn, %{"connection_id" => id}) when is_binary(id) do
+  def disconnect(conn, %{"connection_id" => id} = params) when is_binary(id) do
     case confirmed_user(conn) do
       nil ->
         conn |> put_status(:unauthorized) |> json(%{error: "unauthorized"})
 
       user ->
         OAuth.revoke_connection(user, id)
-        redirect(conn, to: "/oauth/connections")
+
+        request_params = Map.take(params, @authorization_keys)
+        redirect(conn, to: OAuthHTML.request_path("/oauth/connections", request_params))
     end
   end
 
@@ -85,6 +90,7 @@ defmodule PermaplannerWeb.OAuthController do
 
   defp page(conn, client, params, connections) do
     assigns = %{
+      base_path: "",
       user: confirmed_user(conn),
       client: client,
       params: params,
@@ -93,16 +99,10 @@ defmodule PermaplannerWeb.OAuthController do
         conn.request_path <> if(conn.query_string == "", do: "", else: "?" <> conn.query_string)
     }
 
-    html =
-      PermaplannerWeb.OAuthHTML.page(assigns)
-      |> Phoenix.HTML.Safe.to_iodata()
-      |> IO.iodata_to_binary()
-
     conn
     |> put_resp_header("cache-control", "no-store")
     |> put_resp_header("referrer-policy", "no-referrer")
-    |> put_resp_content_type("text/html")
-    |> send_resp(200, html)
+    |> html(OAuthHTML.render(assigns))
   end
 
   defp client_credentials(conn, params) do
