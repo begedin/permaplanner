@@ -5,7 +5,7 @@ array of guilds from the filename supplied as its sole argument and writes those
 guilds with converted paths to stdout. It does not need npm or node_modules.
 
 Source: `scripts/migrate-guild-boundaries-v8.ts` and
-`src/legacyImport/guildPath.ts`. Before the migration's first release, regenerate
+`src/session/guildPath.ts`. Before the migration's first release, regenerate
 with `npm run bundle:migration:v8`. Do not regenerate a shipped migration: the
 bundled dependency versions and conversion behavior are part of migration history.
 The checked-in bundle is formatted generated third-party code, not application code

@@ -1,6 +1,6 @@
 <script lang="ts" setup>
-  import PlantPhenologyCalendar from './PlantPhenologyCalendar.vue';
-  import { useGardenStore } from './useGardenStore';
+  import PlantPhenologyCalendar from '@/calendar/PlantPhenologyCalendar.vue';
+  import { useGardenStore } from '@/garden/useGardenStore';
 
   const garden = useGardenStore();
 </script>

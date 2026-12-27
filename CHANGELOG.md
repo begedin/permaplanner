@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.41.9
+
+- [CHANGE] Group frontend code by feature and keep unit tests beside the code they test. The API client stays in its own folder.
+
 ## 0.41.8
 
 - [CHANGE] The MCP connection screen shows which garden data an app can read. From Manage connections, you can return to the same consent request after revoking access.

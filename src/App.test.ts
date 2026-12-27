@@ -1,4 +1,4 @@
-import { usePlanStateStore } from './usePlanStateStore';
+import { usePlanStateStore } from '@/garden/usePlanStateStore';
 import { computed } from 'vue';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/vue';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -6,14 +6,14 @@ import { setActivePinia } from 'pinia';
 import { createTestingPinia } from '@pinia/testing';
 import { createMemoryHistory } from 'vue-router';
 
-import * as gardensApi from './api/gardens';
-import { ApiError } from './api/client';
+import * as gardensApi from '@/api/gardens';
+import { ApiError } from '@/api/client';
 import App from './App.vue';
 import { createAppRouter, routeNames } from './router';
-import { seedAuthedTestSession } from './testing/authedTestSession';
-import { usePlanCommandHistory } from './usePlanCommandHistory';
-import { useGardenSessionStore } from './stores/useGardenSessionStore';
-import { useAuthStore } from './stores/useAuthStore';
+import { seedAuthedTestSession } from '@/testing/authedTestSession';
+import { usePlanCommandHistory } from '@/garden/usePlanCommandHistory';
+import { useGardenSessionStore } from '@/session/useGardenSessionStore';
+import { useAuthStore } from '@/auth/useAuthStore';
 
 vi.mock('./useAuthGate', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./useAuthGate')>();

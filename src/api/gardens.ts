@@ -1,4 +1,4 @@
-import type { GardenDocument, GardenDocumentPayload } from '../gardenDocument';
+import type { GardenDocument, GardenDocumentPayload } from '@/garden/gardenDocument';
 import { apiFetch, expectJson } from './client';
 
 export type GardenSummary = {

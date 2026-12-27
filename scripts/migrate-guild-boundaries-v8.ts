@@ -1,6 +1,6 @@
 // Frozen into priv/repo/support/guild-boundaries-v8.cjs for the version 8 migration.
 import { readFileSync } from 'node:fs';
-import { convertLegacyGuildPath } from '../src/legacyImport/guildPath';
+import { convertLegacyGuildPath } from '../src/session/guildPath';
 
 const guilds = JSON.parse(readFileSync(process.argv[2]!, 'utf8'));
 process.stdout.write(

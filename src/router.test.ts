@@ -1,16 +1,16 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory } from 'vue-router';
 import { expect, it, vi } from 'vitest';
-import * as authApi from './api/auth';
-import * as gardensApi from './api/gardens';
-import { rectangleShapePath } from './mapShapeGeometry';
+import * as authApi from '@/api/auth';
+import * as gardensApi from '@/api/gardens';
+import { rectangleShapePath } from '@/map/mapShapeGeometry';
 import { createAppRouter } from './router';
-import { createEmptyPlanState } from './planSavableState';
-import { GARDEN_DOCUMENT_VERSION } from './gardenDocument';
-import { useGardenSessionStore } from './stores/useGardenSessionStore';
+import { createEmptyPlanState } from '@/garden/planSavableState';
+import { GARDEN_DOCUMENT_VERSION } from '@/garden/gardenDocument';
+import { useGardenSessionStore } from '@/session/useGardenSessionStore';
 
-vi.mock('./api/auth');
-vi.mock('./api/gardens');
+vi.mock('@/api/auth');
+vi.mock('@/api/gardens');
 
 it.each(['/guilds/bed', '/guilds/bed/layout'])(
   'bootstraps before validating deep link %s without mounting App',

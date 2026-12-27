@@ -1,4 +1,4 @@
-import { useGuildWorkspaceStore } from './useGuildWorkspaceStore';
+import { useGuildWorkspaceStore } from '@/guilds/useGuildWorkspaceStore';
 
 export const isEditableTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof Element)) return false;

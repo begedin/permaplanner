@@ -7,11 +7,11 @@ import {
   type RouterHistory,
 } from 'vue-router';
 
-import { findPlacedSpecies } from './calendarGardenPlants';
-import { useAuthStore } from './stores/useAuthStore';
+import { findPlacedSpecies } from '@/calendar/calendarGardenPlants';
+import { useAuthStore } from '@/auth/useAuthStore';
 import { needsGardenSetup } from './useAuthGate';
-import { useGardenStore } from './useGardenStore';
-import { useGardenSessionStore } from './stores/useGardenSessionStore';
+import { useGardenStore } from '@/garden/useGardenStore';
+import { useGardenSessionStore } from '@/session/useGardenSessionStore';
 
 export const routeNames = {
   login: 'login',
@@ -73,25 +73,29 @@ const selectionRedirect = (to: RouteLocationNormalized): RouteLocationRaw | unde
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/guilds' },
-  { path: '/login', name: routeNames.login, component: () => import('./TheLogin.vue') },
+  {
+    path: '/login',
+    name: routeNames.login,
+    component: () => import('@/auth/TheLogin.vue'),
+  },
   {
     path: '/register',
     name: routeNames.register,
-    component: () => import('./TheRegister.vue'),
+    component: () => import('@/auth/TheRegister.vue'),
   },
   {
     path: '/import',
     name: routeNames.import,
-    component: () => import('./TheLegacyImport.vue'),
+    component: () => import('@/session/TheLegacyImport.vue'),
   },
   {
     path: '/guilds',
-    component: () => import('./TheGarden.vue'),
+    component: () => import('@/guilds/TheGarden.vue'),
     children: [
       {
         path: '',
         name: routeNames.guilds,
-        component: () => import('./GardenMap.vue'),
+        component: () => import('@/map/GardenMap.vue'),
       },
       {
         path: ':guildId',
@@ -99,12 +103,12 @@ const routes: RouteRecordRaw[] = [
           {
             path: '',
             name: routeNames.guildsDetail,
-            component: () => import('./GardenMap.vue'),
+            component: () => import('@/map/GardenMap.vue'),
           },
           {
             path: 'layout',
             name: routeNames.guildLayout,
-            component: () => import('./GardenMap.vue'),
+            component: () => import('@/map/GardenMap.vue'),
           },
         ],
       },
@@ -113,17 +117,17 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/plants',
     name: routeNames.plants,
-    component: () => import('./ThePlants.vue'),
+    component: () => import('@/plants/ThePlants.vue'),
   },
   {
     path: '/calendar',
     name: routeNames.calendar,
-    component: () => import('./TheCalendar.vue'),
+    component: () => import('@/calendar/TheCalendar.vue'),
   },
   {
     path: '/calendar/:speciesId',
     name: routeNames.calendarDetail,
-    component: () => import('./TheCalendar.vue'),
+    component: () => import('@/calendar/TheCalendar.vue'),
   },
   {
     path: '/privacy',

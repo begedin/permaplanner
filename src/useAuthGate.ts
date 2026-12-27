@@ -1,7 +1,7 @@
 import { computed } from 'vue';
 
-import { useAuthStore } from './stores/useAuthStore';
-import { useGardenSessionStore } from './stores/useGardenSessionStore';
+import { useAuthStore } from '@/auth/useAuthStore';
+import { useGardenSessionStore } from '@/session/useGardenSessionStore';
 
 export type AuthGateMode = 'loading' | 'ready';
 

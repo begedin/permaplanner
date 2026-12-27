@@ -2,12 +2,12 @@
   import { computed, ref } from 'vue';
   import { storeToRefs } from 'pinia';
 
-  import PlanSessionDrawer from './PlanSessionDrawer.vue';
-  import UiIcon from './uiIcons/UiIcon.vue';
-  import { useCalendarSelection } from './useCalendarSelection';
-  import { useGuildSelection } from './useGuildSelection';
+  import PlanSessionDrawer from '@/session/PlanSessionDrawer.vue';
+  import UiIcon from '@/ui/uiIcons/UiIcon.vue';
+  import { useCalendarSelection } from '@/calendar/useCalendarSelection';
+  import { useGuildSelection } from '@/guilds/useGuildSelection';
   import { routeNames } from './router';
-  import { useGardenSessionStore } from './stores/useGardenSessionStore';
+  import { useGardenSessionStore } from '@/session/useGardenSessionStore';
 
   const { guildsTabTo } = useGuildSelection();
   const { calendarTabTo } = useCalendarSelection();

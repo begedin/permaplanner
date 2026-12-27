@@ -1,9 +1,8 @@
-import { GARDEN_DOCUMENT_VERSION } from '../../src/gardenDocument';
+import { GARDEN_DOCUMENT_VERSION, type MapShape } from '../../src/garden/gardenDocument';
 import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
-import type { MapShape } from '../../src/gardenDocument';
-import type { GardenThing, UserPlant } from '../../src/gardenTypes';
-import { rectangleShapePath } from '../../src/mapShapeGeometry';
+import type { GardenThing, UserPlant } from '../../src/garden/gardenTypes';
+import { rectangleShapePath } from '../../src/map/mapShapeGeometry';
 import {
   collectBrowserErrors,
   registerAndReachImport,

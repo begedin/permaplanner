@@ -1,8 +1,8 @@
 import { createMemoryHistory, type Router } from 'vue-router';
 
-import { createAppRouter } from '../router';
-import { useAuthStore } from '../stores/useAuthStore';
-import { useGardenSessionStore } from '../stores/useGardenSessionStore';
+import { createAppRouter } from '@/router';
+import { useAuthStore } from '@/auth/useAuthStore';
+import { useGardenSessionStore } from '@/session/useGardenSessionStore';
 
 export const seedAuthedTestSession = () => {
   const auth = useAuthStore();

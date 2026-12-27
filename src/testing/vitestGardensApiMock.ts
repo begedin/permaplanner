@@ -1,9 +1,9 @@
 import { vi } from 'vitest';
 
-import { GARDEN_DOCUMENT_VERSION } from '../gardenDocument';
-import { DEFAULT_ONBOARDING_STATE } from '../onboardingTypes';
+import { GARDEN_DOCUMENT_VERSION } from '@/garden/gardenDocument';
+import { DEFAULT_ONBOARDING_STATE } from '@/map/onboardingTypes';
 
-vi.mock('../api/gardens', () => ({
+vi.mock('@/api/gardens', () => ({
   listGardens: vi.fn().mockResolvedValue([
     {
       id: 'g1',

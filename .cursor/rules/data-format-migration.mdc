@@ -3,9 +3,9 @@ description: The frontend matches the backend contract; file import handles spli
 globs:
   - lib/permaplanner/gardens/garden.ex
   - priv/repo/migrations/**/*
-  - src/legacyImport/localFile.ts
-  - src/gardenDocument.ts
-  - src/usePermaplannerStore.ts
+  - src/session/localFile.ts
+  - src/garden/gardenDocument.ts
+  - src/garden/usePermaplannerStore.ts
   - playwright/fixtures/**/*
 alwaysApply: false
 ---

@@ -28,7 +28,7 @@ Add compatibility code only for data a released editor, importer, or API support
 
 ## Plant catalog
 
-To add or edit plants, follow [README — Adding plants to the catalog](README.md#adding-plants-to-the-catalog). Source of truth: `src/data/plantCatalog.json`; allowed `functions` / `layers` values: `src/gardenTypes.ts`.
+To add or edit plants, follow [README — Adding plants to the catalog](README.md#adding-plants-to-the-catalog). Source of truth: `src/data/plantCatalog.json`; allowed `functions` / `layers` values: `src/garden/gardenTypes.ts`.
 
 ## Skills (Cursor and Claude Code)
 

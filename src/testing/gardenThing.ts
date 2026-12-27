@@ -1,4 +1,4 @@
-import type { GardenThing } from '../gardenTypes';
+import type { GardenThing } from '@/garden/gardenTypes';
 
 export const gardenThing = (id: string, plantId: string): GardenThing => ({
   id,

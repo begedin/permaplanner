@@ -1,15 +1,14 @@
-import { observationToday } from '../observations';
+import { observationToday } from '@/observations/observations';
 import legacyBoundaryCases from '../../test/fixtures/guild-boundaries-v8.json';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { type GardenDocument } from '../gardenDocument';
+import { GARDEN_DOCUMENT_VERSION, type GardenDocument } from '@/garden/gardenDocument';
 import {
   importJsonText,
   importGardenDocument as importLocalDocument,
   importLocalFile,
-} from '../legacyImport/localFile';
-import { buildLocalPlanJsonText } from '../permaplannerFileExport';
-import { GARDEN_DOCUMENT_VERSION } from '../gardenDocument';
+} from '@/session/localFile';
+import { buildLocalPlanJsonText } from '@/session/permaplannerFileExport';
 import { createGarden, fetchGarden, importGardenDocument, updateGarden } from './gardens';
 
 vi.unmock('./gardens');

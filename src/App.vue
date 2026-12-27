@@ -4,18 +4,18 @@
   import { useRoute } from 'vue-router';
 
   import AppFooter from './AppFooter.vue';
-  import GardenCalendarToggle from './GardenCalendarToggle.vue';
-  import { useGardenCalendarStore } from './useGardenCalendarStore';
+  import GardenCalendarToggle from '@/calendar/GardenCalendarToggle.vue';
+  import { useGardenCalendarStore } from '@/calendar/useGardenCalendarStore';
   import AuthGate from './AuthGate.vue';
-  import GardenSaveErrorToast from './GardenSaveErrorToast.vue';
-  import PlantIconSprite from './plantIcons/PlantIconSprite.vue';
-  import UiIconSprite from './uiIcons/UiIconSprite.vue';
-  import PlantParts from './PlantParts.vue';
+  import GardenSaveErrorToast from '@/session/GardenSaveErrorToast.vue';
+  import PlantIconSprite from '@/plants/plantIcons/PlantIconSprite.vue';
+  import UiIconSprite from '@/ui/uiIcons/UiIconSprite.vue';
+  import PlantParts from '@/plants/PlantParts.vue';
   import { showMainApp } from './useAuthGate';
-  import { usePlanUndoRedoHotkeys } from './usePlanUndoRedoHotkeys';
+  import { usePlanUndoRedoHotkeys } from '@/garden/usePlanUndoRedoHotkeys';
   import { routeNames } from './router';
-  import { useGuildWorkspaceStore } from './useGuildWorkspaceStore';
-  import { useGardenSessionStore } from './stores/useGardenSessionStore';
+  import { useGuildWorkspaceStore } from '@/guilds/useGuildWorkspaceStore';
+  import { useGardenSessionStore } from '@/session/useGardenSessionStore';
 
   const gardenSession = useGardenSessionStore();
   const calendar = useGardenCalendarStore();
