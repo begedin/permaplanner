@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.41.10
+
+- [FIX] Pin `cross-spawn` 7 to 7.1.2 and `minimatch` 11 to 11.0.28 to address four security alerts in the frontend development tools.
+
 ## 0.41.9
 
 - [CHANGE] Group frontend code by feature and keep unit tests beside the code they test. The API client stays in its own folder.
