@@ -1,4 +1,5 @@
 import { useGardenStore } from '@/garden/useGardenStore';
+import { gardenThing } from '@/testing/gardenThing';
 import { buildLocalPlanJsonText } from './permaplannerFileExport';
 import { usePlanStateStore } from '@/garden/usePlanStateStore';
 import { flushPromises } from '@vue/test-utils';
@@ -7,7 +8,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 
 import * as gardensApi from '@/api/gardens';
 import { ApiError } from '@/api/client';
-import { usePermaplannerStore } from '@/garden/usePermaplannerStore';
+import { useBackgroundImageStore } from '@/map/useBackgroundImageStore';
 import { usePlanCommandHistory } from '@/garden/usePlanCommandHistory';
 import { useAuthStore } from '@/auth/useAuthStore';
 import { useGardenSessionStore } from './useGardenSessionStore';
@@ -76,9 +77,7 @@ it('only saves after an explicit request, with no automatic saves after edits or
   const session = useGardenSessionStore();
   session.markSaved();
   const history = usePlanCommandHistory();
-  history.runMutation(() => {
-    usePlanStateStore().state.plants = [plant];
-  });
+  useGardenStore().savePlant(plant);
   await vi.advanceTimersByTimeAsync(10000);
 
   expect(gardensApi.updateGarden).not.toHaveBeenCalled();
@@ -101,9 +100,7 @@ it('does not save a clean plan and becomes clean when undo returns to the saved 
   const session = useGardenSessionStore();
   session.markSaved();
   const history = usePlanCommandHistory();
-  history.runMutation(() => {
-    usePlanStateStore().state.plants = [plant];
-  });
+  useGardenStore().savePlant(plant);
   history.undo();
   expect(session).toMatchObject({ canSave: false, hasUnsavedChanges: false });
   await session.save();
@@ -122,13 +119,8 @@ it('preserves edits made during a save as dirty without scheduling another save'
   const session = useGardenSessionStore();
   session.markSaved();
   usePlanStateStore().state.plants = [plant];
-  let finishSave!: (revision: number) => void;
-  vi.mocked(gardensApi.updateGarden).mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        finishSave = resolve;
-      }),
-  );
+  const response = Promise.withResolvers<number>();
+  vi.mocked(gardensApi.updateGarden).mockReturnValueOnce(response.promise);
   const pending = session.save();
   await flushPromises();
   expect(session).toMatchObject({
@@ -136,10 +128,10 @@ it('preserves edits made during a save as dirty without scheduling another save'
     canSave: false,
     hasUnsavedChanges: true,
   });
-  usePlanStateStore().state.backgroundOpacity = 0.8;
+  useBackgroundImageStore().setOpacity(0.8);
   await session.save();
   expect(gardensApi.updateGarden).toHaveBeenCalledTimes(1);
-  finishSave(1);
+  response.resolve(1);
   await pending;
   await vi.advanceTimersByTimeAsync(10000);
   expect(session).toMatchObject({ status: 'unsaved', canSave: true });
@@ -147,22 +139,18 @@ it('preserves edits made during a save as dirty without scheduling another save'
 });
 
 it('keeps changes and undo history on a conflict and allows an explicit retry', async () => {
-  const store = usePermaplannerStore();
+  const garden = useGardenStore();
   const session = useGardenSessionStore();
   session.markSaved();
   const history = usePlanCommandHistory();
-  history.runMutation(() => {
-    usePlanStateStore().state.plants = [plant];
-  });
+  garden.savePlant(plant);
   vi.mocked(gardensApi.updateGarden).mockRejectedValueOnce(new ApiError(409, {}));
   await session.save();
-  expect({ plants: store.plants, syncRevision: session.syncRevision }).toEqual({
-    plants: [plant],
-    syncRevision: 0,
-  });
+  expect(garden.plants).toEqual([plant]);
   expect(history.canUndo).toBe(true);
   expect(session).toMatchObject({
     status: 'error',
+    syncRevision: 0,
     canSave: true,
     errorMessage: expect.stringContaining('Your changes are still here'),
   });
@@ -178,22 +166,14 @@ it('omits unchanged images and explicitly saves image removal after undo during 
   expect(vi.mocked(gardensApi.updateGarden).mock.calls[0]?.[1]).not.toHaveProperty(
     'backgroundImage',
   );
-  const history = usePlanCommandHistory();
-  history.runMutation(() => {
-    usePlanStateStore().state.backgroundImageDataUrl = 'data:image/png;base64,new';
-  });
-  let finishSave!: (revision: number) => void;
-  vi.mocked(gardensApi.updateGarden).mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        finishSave = resolve;
-      }),
-  );
+  useBackgroundImageStore().setImage('data:image/png;base64,new');
+  const response = Promise.withResolvers<number>();
+  vi.mocked(gardensApi.updateGarden).mockReturnValueOnce(response.promise);
   const pending = session.save();
   await flushPromises();
-  history.undo();
+  usePlanCommandHistory().undo();
   expect(session.hasUnsavedChanges).toBe(true);
-  finishSave(2);
+  response.resolve(2);
   await pending;
   expect(session.canSave).toBe(true);
   await session.save();
@@ -266,32 +246,22 @@ it('stays clean after saving optional plant overrides set to undefined', async (
 it('keeps plant edits, persisted labels, exports, and the saved baseline identical', async () => {
   const session = useGardenSessionStore();
   const garden = useGardenStore();
-  const background = usePermaplannerStore();
   const document = session.snapshot();
-  document.plants = [{ id: 'p1', speciesId: 'unknown', cultivarId: null }];
+  const imported = { id: 'p1', speciesId: 'unknown', cultivarId: null };
+  document.plants = [imported];
   document.guilds = [
     {
       id: 'bed',
       name: 'Herbs',
       path: [],
       mulchLevel: 1,
-      plants: [
-        {
-          id: 'thing',
-          plantId: 'p1',
-          nameOrCultivar: 'Legacy name',
-          x: 0,
-          y: 0,
-          width: 1,
-          height: 1,
-        },
-      ],
+      plants: [{ ...gardenThing('thing', imported.id), nameOrCultivar: 'Legacy name' }],
     },
   ];
-  await session.hydrateFromDocument(document, { id: 'g1' });
+  session.hydrateFromDocument(document, { id: 'g1' });
   // Unknown catalog entries retain meaningful imported names until explicitly edited.
   expect(garden.guilds).toMatchObject([{ plants: [{ nameOrCultivar: 'Legacy name' }] }]);
-  const edited = { ...document.plants[0]!, speciesOverride: { name: 'Thai basil' } };
+  const edited = { ...imported, speciesOverride: { name: 'Thai basil' } };
   garden.savePlant(edited);
   edited.speciesOverride.name = 'Uncommitted draft';
   const sent = session.snapshot();
@@ -311,9 +281,9 @@ it('keeps plant edits, persisted labels, exports, and the saved baseline identic
   expect(session.canSave).toBe(true);
   usePlanCommandHistory().redo();
   expect(session.canSave).toBe(false);
-  background.setBackgroundOpacity(0.8);
+  useBackgroundImageStore().setOpacity(0.8);
   expect(session.canSave).toBe(true);
-  await session.hydrateFromDocument({ ...sent, syncRevision: 1 }, { id: 'g1' });
+  session.hydrateFromDocument({ ...sent, syncRevision: 1 }, { id: 'g1' });
   expect(session).toMatchObject({ status: 'saved', canSave: false });
   expect(session.snapshot()).toEqual({ ...sent, syncRevision: 1 });
 });
@@ -326,13 +296,13 @@ it.each([
   'saves an %s image relative to the hydrated baseline',
   async (_case, image, expected) => {
     const session = useGardenSessionStore();
-    const background = usePermaplannerStore();
-    await session.hydrateFromDocument(
+    const background = useBackgroundImageStore();
+    session.hydrateFromDocument(
       { ...session.snapshot(), backgroundImage: 'data:image/png;base64,old' },
       { id: 'g1' },
     );
-    background.setBackgroundOpacity(0.8);
-    background.setBackgroundImage(image);
+    background.setOpacity(0.8);
+    background.setImage(image);
     await session.save();
     const { backgroundImage: _image, ...data } = session.snapshot();
     expect(gardensApi.updateGarden).toHaveBeenLastCalledWith('g1', {

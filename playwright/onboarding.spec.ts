@@ -1,4 +1,8 @@
-import { pasteAerialPhotoOntoMap, setupAuthenticatedGarden } from './helpers';
+import {
+  collectBrowserErrors,
+  pasteAerialPhotoOntoMap,
+  setupAuthenticatedGarden,
+} from './helpers';
 import { expect, test } from './test';
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
@@ -7,6 +11,7 @@ test('onboards', async ({ page }) => {
   await page.goto('/guilds');
 
   await setupAuthenticatedGarden(page);
+  const errors = collectBrowserErrors(page);
   await page.goto('/guilds');
 
   await expect(page.locator('[data-onboarding-text]')).toHaveText(
@@ -50,6 +55,11 @@ test('onboards', async ({ page }) => {
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Map settings' }).click();
+  const opacity = page.getByLabel('BG opacity');
+  await opacity.fill('0.75');
+  await expect(opacity).toHaveValue('0.75');
+  await expect(page.locator('image')).toHaveAttribute('opacity', '0.75');
+
   const future = page.getByRole('slider', { name: 'Future view' });
   const help = page.getByRole('button', { name: 'How sizes are estimated' });
   await future.hover();
@@ -103,4 +113,5 @@ test('onboards', async ({ page }) => {
       }),
     )
     .toBe(true);
+  expect(errors).toEqual([]);
 });

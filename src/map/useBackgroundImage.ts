@@ -1,11 +1,11 @@
-import { computed, shallowRef, watch } from 'vue';
+import { storeToRefs } from 'pinia';
+import { shallowRef, watch } from 'vue';
 import { defaultMapSize, type MapSize } from './aerialMapBounds';
-import { usePermaplannerStore } from '@/garden/usePermaplannerStore';
+import { useBackgroundImageStore } from './useBackgroundImageStore';
 
 export const useBackgroundImage = () => {
-  const permaplanner = usePermaplannerStore();
+  const { dataUrl: imgDataUrl, opacity } = storeToRefs(useBackgroundImageStore());
   const mapSize = shallowRef<MapSize>();
-  const imgDataUrl = computed(() => permaplanner.backgroundImageDataUrl);
 
   watch(
     imgDataUrl,
@@ -29,5 +29,5 @@ export const useBackgroundImage = () => {
     { immediate: true, flush: 'sync' },
   );
 
-  return { imgDataUrl, mapSize };
+  return { imgDataUrl, opacity, mapSize };
 };

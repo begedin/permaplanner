@@ -1,5 +1,5 @@
 import { useAuthStore } from '@/auth/useAuthStore';
-import { usePermaplannerStore } from '@/garden/usePermaplannerStore';
+import { useBackgroundImageStore } from '@/map/useBackgroundImageStore';
 import { useGardenSessionStore } from './useGardenSessionStore';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, expect, it } from 'vitest';
@@ -12,7 +12,7 @@ beforeEach(() => {
   setActivePinia(createPinia());
 });
 
-it('round-trips every editable field without retaining document or snapshot references', async () => {
+it('round-trips every editable field without retaining document or snapshot references', () => {
   const session = useGardenSessionStore();
   const scale = useMapScaleStore();
   const document: GardenDocument = {
@@ -36,11 +36,11 @@ it('round-trips every editable field without retaining document or snapshot refe
     backgroundImage: 'data:image/png;base64,abc',
     onboardingState: 'done',
   };
-  await session.hydrateFromDocument(document, { id: 'garden', name: 'Garden' });
-  expect(session.snapshot()).toEqual(document);
+  session.hydrateFromDocument(document, { id: 'garden', name: 'Garden' });
+  const exported = session.snapshot();
+  expect(exported).toEqual(document);
   expect(scale).toMatchObject({ ...document.mapScale, unitLengthPx: 2 });
 
-  const exported = session.snapshot();
   exported.guilds.splice(0);
   document.plants.splice(0);
   document.mapScale.start.x = 100;
@@ -67,7 +67,7 @@ it('round-trips every editable field without retaining document or snapshot refe
   history.redo();
   expect(scale.start).toEqual({ x: 6, y: 8 });
 
-  await session.reset();
+  session.reset();
   expect(session.snapshot()).toEqual({
     version: GARDEN_DOCUMENT_VERSION,
     syncRevision: 0,
@@ -94,9 +94,9 @@ it('round-trips every editable field without retaining document or snapshot refe
 it('installs a document synchronously and records the very next edit', () => {
   useAuthStore().user = { id: 'user', email: 'test@example.com', totpConfirmed: true };
   const session = useGardenSessionStore();
-  const background = usePermaplannerStore();
+  const background = useBackgroundImageStore();
   const history = usePlanCommandHistory();
-  background.setBackgroundOpacity(0.9);
+  background.setOpacity(0.9);
   session.hydrateFromDocument(
     { ...session.snapshot(), syncRevision: 7, backgroundOpacity: 0.6 },
     { id: 'garden', name: 'Garden' },
@@ -104,11 +104,11 @@ it('installs a document synchronously and records the very next edit', () => {
   expect(session).toMatchObject({ gardenId: 'garden', syncRevision: 7, status: 'saved' });
   expect(history).toMatchObject({ canUndo: false, canRedo: false });
 
-  background.setBackgroundOpacity(0.8);
+  background.setOpacity(0.8);
   expect(session.canSave).toBe(true);
   history.undo();
-  expect(background.backgroundOpacity).toBe(0.6);
+  expect(background.opacity).toBe(0.6);
   expect(session).toMatchObject({ canSave: false, syncRevision: 7 });
   history.redo();
-  expect(background.backgroundOpacity).toBe(0.8);
+  expect(background.opacity).toBe(0.8);
 });

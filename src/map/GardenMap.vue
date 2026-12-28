@@ -11,7 +11,6 @@
   import { useGuildLayout } from './useGuildLayoutState';
   import { useMapInteractionStore } from './useMapInteractionStore';
   import { mapViewportKey, useMapViewTransition } from './useMapViewTransition';
-  import { usePermaplannerStore } from '@/garden/usePermaplannerStore';
   import { pathBounds } from './guildPathBounds';
 
   import { aerialMapBoundsKey } from './aerialMapBounds';
@@ -20,10 +19,9 @@
   const { guild, placingThingId } = useGuildLayout();
   const interaction = useMapInteractionStore();
   const future = useFutureView();
-  const plan = usePermaplannerStore();
   const svg = ref<SVGSVGElement>();
   const { width, height } = useElementSize(svg);
-  const { imgDataUrl, mapSize: worldBounds } = useBackgroundImage();
+  const { imgDataUrl, opacity, mapSize: worldBounds } = useBackgroundImage();
   provide(aerialMapBoundsKey, worldBounds);
   const dimensions = computed(() => ({
     containerWidth: width.value,
@@ -143,7 +141,7 @@
             y="0"
             :width="worldBounds.width"
             :height="worldBounds.height"
-            :opacity="plan.backgroundOpacity"
+            :opacity="opacity"
           />
         </template>
       </g>

@@ -1,4 +1,3 @@
-import { usePlanStateStore } from '@/garden/usePlanStateStore';
 import { flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -7,7 +6,7 @@ import * as gardensApi from '@/api/gardens';
 import type { GardenRecord } from '@/api/gardens';
 import { GARDEN_DOCUMENT_VERSION } from '@/garden/gardenDocument';
 import { createEmptyPlanState } from '@/garden/planSavableState';
-import { usePermaplannerStore } from '@/garden/usePermaplannerStore';
+import { useBackgroundImageStore } from '@/map/useBackgroundImageStore';
 import { usePlanCommandHistory } from '@/garden/usePlanCommandHistory';
 import { useAuthStore } from '@/auth/useAuthStore';
 import { useGardenSessionStore } from './useGardenSessionStore';
@@ -36,18 +35,14 @@ beforeEach(() => {
 
 it('preserves the active garden, history, and persisted selection when activation fails', async () => {
   const session = useGardenSessionStore();
-  await session.activateGardenRecord(gardenRecord('g1'));
-  usePlanCommandHistory().runMutation(() => {
-    usePlanStateStore().state.backgroundOpacity = 0.7;
-  });
+  session.activateGardenRecord(gardenRecord('g1'));
+  useBackgroundImageStore().setOpacity(0.7);
   vi.mocked(gardensApi.fetchGarden).mockRejectedValueOnce(new Error('Network error'));
 
   await expect(session.activateGarden('g2')).rejects.toThrow('Network error');
 
-  expect({ ...usePermaplannerStore(), ...session }).toMatchObject({
-    gardenId: 'g1',
-    backgroundOpacity: 0.7,
-  });
+  expect(session.gardenId).toBe('g1');
+  expect(useBackgroundImageStore().opacity).toBe(0.7);
   expect(usePlanCommandHistory().canUndo).toBe(true);
   expect(localStorage.getItem('permaplanner.activeGardenId')).toBe('g1');
 });
@@ -67,7 +62,7 @@ it('ignores an activation response superseded by a newer request', async () => {
   firstResponse.resolve(gardenRecord('g1', 1));
   await first;
 
-  expect({ ...usePermaplannerStore(), ...session }).toMatchObject({
+  expect(session).toMatchObject({
     gardenId: 'g2',
     gardenName: 'Garden g2',
     syncRevision: 2,
@@ -75,50 +70,48 @@ it('ignores an activation response superseded by a newer request', async () => {
   expect(localStorage.getItem('permaplanner.activeGardenId')).toBe('g2');
 });
 
-it('ignores save completion after another garden becomes active', async () => {
+const startPendingSave = async () => {
   const session = useGardenSessionStore();
-  await session.activateGardenRecord(gardenRecord('g1'));
-  usePlanStateStore().state.backgroundOpacity = 0.7;
+  session.activateGardenRecord(gardenRecord('g1'));
+  useBackgroundImageStore().setOpacity(0.7);
   const response = Promise.withResolvers<number>();
   vi.mocked(gardensApi.updateGarden).mockReturnValueOnce(response.promise);
 
   const pendingSave = session.save();
   await flushPromises();
-  await session.activateGardenRecord(gardenRecord('g2', 4));
+  expect(session.status).toBe('saving');
+  return { session, response, pendingSave };
+};
+
+it('ignores save completion after another garden becomes active', async () => {
+  const { session, response, pendingSave } = await startPendingSave();
+  session.activateGardenRecord(gardenRecord('g2', 4));
   response.resolve(99);
   await pendingSave;
 
-  expect({ ...usePermaplannerStore(), ...session }).toMatchObject({
+  expect(session).toMatchObject({
     gardenId: 'g2',
     syncRevision: 4,
-    backgroundOpacity: 0.4,
+    status: 'saved',
+    canSave: false,
   });
-  expect(session).toMatchObject({ status: 'saved', canSave: false });
+  expect(useBackgroundImageStore().opacity).toBe(0.4);
 });
 
 it('ignores save completion after the session is reset', async () => {
-  const session = useGardenSessionStore();
-  await session.activateGardenRecord(gardenRecord('g1'));
-  usePlanStateStore().state.backgroundOpacity = 0.7;
-  const response = Promise.withResolvers<number>();
-  vi.mocked(gardensApi.updateGarden).mockReturnValueOnce(response.promise);
-
-  const pendingSave = session.save();
-  await flushPromises();
-  await session.reset();
+  const { session, response, pendingSave } = await startPendingSave();
+  session.reset();
   response.reject(new Error('Late failure'));
   await pendingSave;
 
-  expect({ ...usePermaplannerStore(), ...session }).toMatchObject({
+  expect(session).toMatchObject({
     gardenId: undefined,
     syncRevision: 0,
-    backgroundOpacity: 0.4,
-  });
-  expect(session).toMatchObject({
     status: 'inactive',
     errorMessage: undefined,
     isBootstrapping: true,
   });
+  expect(useBackgroundImageStore().opacity).toBe(0.4);
 });
 
 it('deduplicates bootstrap work and can retry after a failure', async () => {

@@ -5,7 +5,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { usePlanCommandHistory } from './usePlanCommandHistory';
 import { planSavableStatesEqual, type PlanSavableState } from './planSavableState';
 import { useMapScaleStore } from '@/map/useMapScaleStore';
-import { usePermaplannerStore } from './usePermaplannerStore';
+import { useGardenStore } from './useGardenStore';
 import { usePlanStateStore } from './usePlanStateStore';
 
 beforeEach(() => setActivePinia(createPinia()));
@@ -41,16 +41,19 @@ it('captures all editable fields without retaining nested references', () => {
   expect(plan.state).toEqual(populatedState);
 });
 
-it('restores populated and empty state through both store views, preserving server revision', () => {
+it('restores the plan and updates garden and scale views without changing the server revision', () => {
   const plan = usePlanStateStore();
   const empty = plan.capture();
-  const permaplanner = usePermaplannerStore();
+  const garden = useGardenStore();
   const scale = useMapScaleStore();
   useGardenSessionStore().syncRevision = 12;
   plan.restore(populatedState);
-  const { mapScale, ...fields } = populatedState;
-  expect(permaplanner).toMatchObject(fields);
-  expect(scale).toMatchObject(mapScale);
+  expect(plan.capture()).toEqual(populatedState);
+  expect(garden).toMatchObject({
+    plants: populatedState.plants,
+    guilds: populatedState.guilds,
+  });
+  expect(scale).toMatchObject(populatedState.mapScale);
 
   plan.restore(empty);
   expect(plan.capture()).toEqual(empty);

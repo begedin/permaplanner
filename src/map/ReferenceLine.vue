@@ -2,7 +2,7 @@
   import { computed, ref, watch } from 'vue';
   import { useMapScaleStore } from './useMapScaleStore';
   import { useGardenSessionStore } from '@/session/useGardenSessionStore';
-  import { usePermaplannerStore } from '@/garden/usePermaplannerStore';
+  import { useOnboardingStore } from './useOnboardingStore';
   import { onboardingDuringScaleDrag } from './onboardingTypes';
   import { usePointerSession } from './usePointerSession';
   import { startMapPointDrag, useAerialMapBounds } from './aerialMapBounds';
@@ -10,7 +10,7 @@
   const store = useMapScaleStore();
   const world = useAerialMapBounds();
   const gardenSession = useGardenSessionStore();
-  const permaplanner = usePermaplannerStore();
+  const onboarding = useOnboardingStore();
   const draft = ref<{ endpoint: 'start' | 'end'; point: { x: number; y: number } }>();
   const session = usePointerSession();
   watch(
@@ -43,8 +43,8 @@
 
   const displayedOnboarding = computed(() =>
     draft.value
-      ? onboardingDuringScaleDrag(permaplanner.onboardingState)
-      : permaplanner.onboardingState,
+      ? onboardingDuringScaleDrag(onboarding.onboardingState)
+      : onboarding.onboardingState,
   );
 
   const line = computed(() => {

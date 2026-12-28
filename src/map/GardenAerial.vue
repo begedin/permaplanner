@@ -24,7 +24,7 @@
   import { useMapInteraction } from './useMapInteraction';
   import ReferenceLine from './ReferenceLine.vue';
   import { useGardenSessionStore } from '@/session/useGardenSessionStore';
-  import { usePermaplannerStore } from '@/garden/usePermaplannerStore';
+  import { useBackgroundImageStore } from './useBackgroundImageStore';
   import AerialMapToolbar from './AerialMapToolbar.vue';
 
   import { useAerialMapBounds } from './aerialMapBounds';
@@ -39,7 +39,7 @@
   const shapes = useMapShapeStore();
   const shapeLayerOrder = ['path', 'landmark'] as const;
   const session = useGardenSessionStore();
-  const permaplannerStore = usePermaplannerStore();
+  const background = useBackgroundImageStore();
   const showPlantLabels = useLocalStorage('permaplanner.showPlantLabels', false);
   const showGuildLabels = useLocalStorage('permaplanner.showGuildLabels', true);
   const showPathLabels = useLocalStorage('permaplanner.showPathLabels', true);
@@ -50,7 +50,6 @@
     path: showPathLabels.value,
   }));
 
-  const imgDataUrl = computed(() => permaplannerStore.backgroundImageDataUrl);
   const { errorMessage: backgroundPasteError } = useBackgroundImagePaste();
 
   const shapeControls = ref<SVGGElement>();
@@ -234,7 +233,7 @@
         </radialGradient>
       </defs>
       <text
-        v-if="!imgDataUrl && worldBounds"
+        v-if="!background.dataUrl && worldBounds"
         :x="worldBounds.width / 2"
         :y="worldBounds.height / 2"
         fill="red"
@@ -326,7 +325,7 @@
       />
       <ReferenceLine v-slot="{ onboardingState }">
         <OnboardingText
-          v-if="imgDataUrl && worldBounds"
+          v-if="background.dataUrl && worldBounds"
           v-bind="camera.center"
           :onboarding-state="onboardingState"
         />
@@ -395,12 +394,12 @@
       </label>
     </fieldset>
     <ToolSlider
-      :value="permaplannerStore.backgroundOpacity"
+      :value="background.opacity"
       label="BG opacity"
       :min="0"
       :max="1"
       :step="0.01"
-      @update:value="permaplannerStore.setBackgroundOpacity"
+      @update:value="background.setOpacity"
     />
     <hr class="border-parchment-300" />
     <fieldset class="flex flex-col gap-2">

@@ -2,7 +2,7 @@ import { setActivePinia, createPinia } from 'pinia';
 import { beforeEach, expect, it } from 'vitest';
 
 import type { Guild } from './gardenTypes';
-import { usePermaplannerStore } from './usePermaplannerStore';
+import { useBackgroundImageStore } from '@/map/useBackgroundImageStore';
 import { usePlanStateStore } from './usePlanStateStore';
 import { MAX_UNDO_EDITS, usePlanCommandHistory } from './usePlanCommandHistory';
 
@@ -39,9 +39,7 @@ it('clear drops undo and redo stacks', () => {
   history.runMutation(() => {
     usePlanStateStore().state.guilds = [testGuild()];
   });
-  history.runMutation(() => {
-    usePlanStateStore().state.backgroundOpacity = 0.8;
-  });
+  useBackgroundImageStore().setOpacity(0.8);
   history.undo();
   expect(history).toMatchObject({ canUndo: true, canRedo: true });
   history.clear();
@@ -67,35 +65,29 @@ it('keeps redo available after a no-op but clears it after a new edit', () => {
 });
 
 it('does not merge a gesture across another edit', () => {
-  const store = usePermaplannerStore();
+  const plan = usePlanStateStore();
+  const background = useBackgroundImageStore();
   const history = usePlanCommandHistory();
   const token = Symbol('gesture');
+  background.setOpacity(0.5, token);
   history.runMutation(() => {
-    usePlanStateStore().state.backgroundOpacity = 0.5;
-  }, token);
-  history.runMutation(() => {
-    usePlanStateStore().state.guilds = [testGuild()];
+    plan.state.guilds = [testGuild()];
   });
-  history.runMutation(() => {
-    usePlanStateStore().state.backgroundOpacity = 0.6;
-  }, token);
+  background.setOpacity(0.6, token);
   history.undo();
-  expect(store).toMatchObject({ backgroundOpacity: 0.5, guilds: [testGuild()] });
+  expect(plan.state).toMatchObject({ backgroundOpacity: 0.5, guilds: [testGuild()] });
   history.undo();
-  expect(store).toMatchObject({ backgroundOpacity: 0.5, guilds: [] });
+  expect(plan.state).toMatchObject({ backgroundOpacity: 0.5, guilds: [] });
   history.undo();
-  expect(usePlanStateStore().state.backgroundOpacity).toBe(0.4);
+  expect(plan.state.backgroundOpacity).toBe(0.4);
 });
 
 it('removes a merged gesture that returns to its starting value', () => {
+  const background = useBackgroundImageStore();
   const history = usePlanCommandHistory();
   const token = Symbol('gesture');
-  history.runMutation(() => {
-    usePlanStateStore().state.backgroundOpacity = 0.8;
-  }, token);
-  history.runMutation(() => {
-    usePlanStateStore().state.backgroundOpacity = 0.4;
-  }, token);
+  background.setOpacity(0.8, token);
+  background.setOpacity(0.4, token);
   expect(history).toMatchObject({ canUndo: false, canRedo: false });
 });
 
@@ -128,16 +120,11 @@ it('coalesces gestures at the history limit and keeps the preceding edit after a
       plan.state.mapScale.linePhysicalLength = value;
     });
   }
+  const background = useBackgroundImageStore();
   const token = Symbol('slider');
-  history.runMutation(() => {
-    plan.state.backgroundOpacity = 0.5;
-  }, token);
-  history.runMutation(() => {
-    plan.state.backgroundOpacity = 0.4;
-  }, token);
-  history.runMutation(() => {
-    plan.state.backgroundOpacity = 0.6;
-  }, token);
+  background.setOpacity(0.5, token);
+  background.setOpacity(0.4, token);
+  background.setOpacity(0.6, token);
   history.undo();
   expect(plan.state).toMatchObject({
     backgroundOpacity: 0.4,
@@ -150,15 +137,15 @@ it('coalesces gestures at the history limit and keeps the preceding edit after a
 it('records nested actions as one edit and rolls back a failed action', () => {
   const plan = usePlanStateStore();
   const history = usePlanCommandHistory();
-  const background = usePermaplannerStore();
+  const background = useBackgroundImageStore();
   history.runMutation(() => {
-    background.setBackgroundOpacity(0.7);
-    background.setBackgroundImage('data:image/png;base64,new');
+    background.setOpacity(0.7);
+    background.setImage('data:image/png;base64,new');
   });
   const saved = plan.capture();
   expect(() =>
     history.runMutation(() => {
-      background.setBackgroundOpacity(0.9);
+      background.setOpacity(0.9);
       throw new Error('failed');
     }),
   ).toThrow('failed');

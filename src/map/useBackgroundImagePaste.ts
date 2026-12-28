@@ -2,14 +2,14 @@ import { onScopeDispose, ref, watch } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import { useGuildWorkspaceStore } from '@/guilds/useGuildWorkspaceStore';
 import { useGardenSessionStore } from '@/session/useGardenSessionStore';
-import { usePermaplannerStore } from '@/garden/usePermaplannerStore';
+import { useBackgroundImageStore } from './useBackgroundImageStore';
 
 export const MAX_BACKGROUND_IMAGE_BYTES = 3_000_000;
 
 export const useBackgroundImagePaste = () => {
   const workspace = useGuildWorkspaceStore();
   const session = useGardenSessionStore();
-  const permaplanner = usePermaplannerStore();
+  const background = useBackgroundImageStore();
   const errorMessage = ref<string>();
   let reader: FileReader | undefined;
 
@@ -43,7 +43,7 @@ export const useBackgroundImagePaste = () => {
       if (reader !== pending || typeof pending.result !== 'string') return;
       const dataUrl = pending.result;
       reader = undefined;
-      permaplanner.setBackgroundImage(dataUrl);
+      background.setImage(dataUrl);
     };
     pending.readAsDataURL(file);
   });

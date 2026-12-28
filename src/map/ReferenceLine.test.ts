@@ -8,7 +8,7 @@ import ReferenceLine from './ReferenceLine.vue';
 import OnboardingText from './OnboardingText.vue';
 import { useMapScaleStore } from './useMapScaleStore';
 import { usePlanCommandHistory } from '@/garden/usePlanCommandHistory';
-import { usePermaplannerStore } from '@/garden/usePermaplannerStore';
+import { useBackgroundImageStore } from './useBackgroundImageStore';
 
 beforeEach(() => {
   setActivePinia(createPinia());
@@ -31,7 +31,7 @@ const renderLine = () =>
 it('previews locally and commits only the scale edit as one undo step', async () => {
   const wrapper = renderLine();
   const scale = useMapScaleStore();
-  const plan = usePermaplannerStore();
+  const plan = usePlanStateStore();
   const history = usePlanCommandHistory();
   await wrapper
     .get('[data-ref-line-start]')
@@ -45,17 +45,18 @@ it('previews locally and commits only the scale edit as one undo step', async ()
     cy: '60',
   });
   expect(scale.start).toEqual({ x: 20, y: 20 });
-  history.runMutation(() => {
-    usePlanStateStore().state.backgroundOpacity = 0.8;
-  });
+  useBackgroundImageStore().setOpacity(0.8);
   document.dispatchEvent(new PointerEvent('pointerup', { clientX: 50, clientY: 70 }));
-  expect(usePlanStateStore().state.onboardingState).toBe('movedFirst');
+  expect(plan.state.onboardingState).toBe('movedFirst');
   expect(scale.start).toEqual({ x: 50, y: 70 });
   history.undo();
   expect(scale.start).toEqual({ x: 20, y: 20 });
-  expect(plan).toMatchObject({ onboardingState: 'initial', backgroundOpacity: 0.8 });
+  expect(plan.state).toMatchObject({
+    onboardingState: 'initial',
+    backgroundOpacity: 0.8,
+  });
   history.undo();
-  expect(usePlanStateStore().state.backgroundOpacity).toBe(0.4);
+  expect(plan.state.backgroundOpacity).toBe(0.4);
   wrapper.unmount();
 });
 

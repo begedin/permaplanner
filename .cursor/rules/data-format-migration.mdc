@@ -5,7 +5,7 @@ globs:
   - priv/repo/migrations/**/*
   - src/session/localFile.ts
   - src/garden/gardenDocument.ts
-  - src/garden/usePermaplannerStore.ts
+  - src/session/useGardenSessionStore.ts
   - playwright/fixtures/**/*
 alwaysApply: false
 ---

@@ -1,12 +1,12 @@
-import { hasPlantPlacement } from './gardenTypes';
+import { hasPlantPlacement, type Guild } from './gardenTypes';
 import { usePlanStateStore } from './usePlanStateStore';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, expectTypeOf, it, vi } from 'vitest';
 import { useGardenStore } from './useGardenStore';
 import { usePlanCommandHistory } from './usePlanCommandHistory';
 import { useGuildHover } from '@/guilds/useGuildHover';
 import { setActivePinia } from 'pinia';
 import { createTestingPinia } from '@pinia/testing';
-import { nextTick } from 'vue';
+import { nextTick, type DeepReadonly } from 'vue';
 
 beforeEach(() => {
   setActivePinia(createTestingPinia({ createSpy: vi.fn, stubActions: false }));
@@ -16,6 +16,15 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+it('exposes read-only garden collections and nested guild data', () => {
+  type View = Pick<
+    ReturnType<typeof useGardenStore>,
+    'plants' | 'guilds' | 'observations'
+  >;
+  expectTypeOf<View>().toEqualTypeOf<Readonly<View>>();
+  expectTypeOf<View['guilds']>().toEqualTypeOf<DeepReadonly<Guild[]>>();
 });
 
 it('createGuild adds a guild', async () => {

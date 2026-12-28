@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.41.12
+
+- [CHANGE] Move background image and opacity controls into the map feature. The reference line now reads onboarding progress directly from the onboarding store.
+
 ## 0.41.11
 
 - [FIX] Update Erlang/OTP to 29.2.1 and 13 server dependencies. The dependency updates address 11 Hex security advisories.
