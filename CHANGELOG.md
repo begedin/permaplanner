@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.41.11
+
+- [FIX] Update Erlang/OTP to 29.2.1 and 13 server dependencies. The dependency updates address 11 Hex security advisories.
+- [CHANGE] Update Node.js to 26.15.1 and use PostgreSQL 18.7 in CI to match local development.
+- [CHANGE] Registration now counts Unicode code points when it checks email and password lengths. A letter and a combining accent count as two code points.
+- [CHANGE] Keep the 8 MB JSON limit. Plug can reject smaller documents with very detailed map boundaries if they exceed its memory limit. Multipart fields and files now have separate 8 MB limits. Background images still have a 3 MB limit.
+
 ## 0.41.10
 
 - [FIX] Pin `cross-spawn` 7 to 7.1.2 and `minimatch` 11 to 11.0.28 to address four security alerts in the frontend development tools.

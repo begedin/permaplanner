@@ -40,34 +40,13 @@ defmodule PermaplannerWeb.GardenControllerTest do
              %{"gardens" => [Map.take(first, fields), Map.take(second["garden"], fields)]}
   end
 
-  test "updates garden with conflict on stale revision", %{conn: conn, user: user} do
-    {:ok, garden} = Gardens.create_garden(user, %{"name" => "Plot"})
-    stale_doc = Map.put(garden.document, "syncRevision", 0)
+  test "increments the revision and rejects a stale document", %{conn: conn, user: user} do
+    {:ok, garden} = Gardens.create_garden(user, %{})
+    saved = put_json(conn, garden.id, %{"document" => garden.document, "syncRevision" => 0})
+    assert %{"syncRevision" => 1} = json_response(saved, 200)
 
-    {:ok, garden} =
-      Gardens.update_garden(user, garden.id, %{
-        "document" => Map.put(garden.document, "syncRevision", 0)
-      })
-
-    conn =
-      put(conn, "/api/gardens/#{garden.id}", %{
-        "document" => stale_doc
-      })
-
-    assert %{"error" => "stale_revision"} = json_response(conn, 409)
-  end
-
-  test "increments sync revision on update", %{conn: conn, user: user} do
-    {:ok, garden} = Gardens.create_garden(user, %{"name" => "Plot"})
-    doc = Map.put(garden.document, "syncRevision", 0)
-
-    conn =
-      put(conn, "/api/gardens/#{garden.id}", %{
-        "document" => doc,
-        "syncRevision" => 0
-      })
-
-    assert %{"syncRevision" => 1} = json_response(conn, 200)
+    stale = put_json(conn, garden.id, %{"document" => garden.document})
+    assert %{"error" => "stale_revision"} = json_response(stale, 409)
   end
 
   test "round-trips merged guild content and geometry", %{conn: conn, user: user} do
@@ -110,7 +89,7 @@ defmodule PermaplannerWeb.GardenControllerTest do
         }
       ])
 
-    conn = put(conn, "/api/gardens/#{garden.id}", %{"document" => document, "syncRevision" => 0})
+    conn = put_json(conn, garden.id, %{"document" => document, "syncRevision" => 0})
     assert %{"syncRevision" => 1} = json_response(conn, 200)
     conn = get(conn, "/api/gardens/#{garden.id}")
     assert %{"garden" => %{"document" => saved}} = json_response(conn, 200)
@@ -146,11 +125,7 @@ defmodule PermaplannerWeb.GardenControllerTest do
     image = "data:image/png;base64," <> Base.encode64(bytes)
     document = Map.put(garden.document, "backgroundImage", image)
 
-    conn =
-      conn
-      |> put_req_header("content-type", "application/json")
-      |> put("/api/gardens/#{garden.id}", Jason.encode!(%{"document" => document}))
-
+    conn = put_json(conn, garden.id, %{"document" => document})
     assert %{"syncRevision" => 1} = json_response(conn, 200)
 
     assert %GardenBackgroundImage{content_type: "image/png", data: ^bytes} =
@@ -168,35 +143,19 @@ defmodule PermaplannerWeb.GardenControllerTest do
     {:ok, garden} = Gardens.create_garden(user, %{})
     bytes = :crypto.strong_rand_bytes(3_000_000)
     document = Map.put(garden.document, "backgroundOpacity", 0.7)
-    boundary = "garden-upload-boundary"
+    encoded = Jason.encode!(document)
 
-    body =
-      IO.iodata_to_binary([
-        "--#{boundary}\r\nContent-Disposition: form-data; name=\"document\"\r\n\r\n",
-        Jason.encode!(document),
-        "\r\n--#{boundary}\r\nContent-Disposition: form-data; name=\"backgroundImage\"; filename=\"map.png\"\r\nContent-Type: image/png\r\n\r\n",
-        bytes,
-        "\r\n--#{boundary}--\r\n"
-      ])
-
-    saved_conn =
-      conn
-      |> put_req_header("content-type", "multipart/form-data; boundary=#{boundary}")
-      |> put("/api/gardens/#{garden.id}", body)
-
-    assert %{"syncRevision" => 1} = json_response(saved_conn, 200)
+    # The document and image together exceed 8 MB. Plug counts them separately.
+    saved = put_multipart(conn, garden.id, [encoded, :binary.copy(" ", 5_000_000)], bytes)
+    assert %{"syncRevision" => 1} = json_response(saved, 200)
 
     assert %GardenBackgroundImage{content_type: "image/png", data: ^bytes} =
              Repo.get!(GardenBackgroundImage, garden.id)
 
     assert Repo.get!(Garden, garden.id).document == Map.put(document, "syncRevision", 1)
 
-    stale_conn =
-      conn
-      |> put_req_header("content-type", "multipart/form-data; boundary=#{boundary}")
-      |> put("/api/gardens/#{garden.id}", body)
-
-    assert %{"error" => "stale_revision"} = json_response(stale_conn, 409)
+    stale = put_multipart(conn, garden.id, encoded, "replacement")
+    assert %{"error" => "stale_revision"} = json_response(stale, 409)
     assert %GardenBackgroundImage{data: ^bytes} = Repo.get!(GardenBackgroundImage, garden.id)
   end
 
@@ -228,40 +187,23 @@ defmodule PermaplannerWeb.GardenControllerTest do
       bytes = :binary.copy(<<0>>, 3_000_001)
       document = Map.put(garden.document, "backgroundOpacity", 0.7)
 
-      params =
+      response =
         case unquote(transport) do
           :json ->
-            %{
-              "document" =>
-                Map.put(
-                  document,
-                  "backgroundImage",
-                  "data:image/png;base64," <> Base.encode64(bytes)
-                )
-            }
+            image = "data:image/png;base64," <> Base.encode64(bytes)
+            update = Map.put(document, "backgroundImage", image)
+            put_json(conn, garden.id, %{"document" => update})
 
           :multipart ->
-            path = Path.join(System.tmp_dir!(), "garden-upload-#{Ecto.UUID.generate()}")
-            File.write!(path, bytes)
-            on_exit(fn -> File.rm(path) end)
-
-            %{
-              "document" => Jason.encode!(document),
-              "backgroundImage" => %Plug.Upload{
-                path: path,
-                content_type: "image/png",
-                filename: "map.png"
-              }
-            }
+            put_multipart(conn, garden.id, Jason.encode!(document), bytes)
         end
 
-      conn = put(conn, "/api/gardens/#{garden.id}", params)
-      assert %{"error" => "image_too_large"} = json_response(conn, 413)
-      assert Repo.get!(Garden, garden.id).document == garden.document
-      assert Repo.get!(Garden, garden.id).sync_revision == 0
+      assert %{"error" => "image_too_large"} = json_response(response, 413)
 
-      assert Gardens.garden_json(Gardens.get_garden!(user, garden.id)).document["backgroundImage"] ==
-               @png_data_url
+      stored = Gardens.get_garden!(user, garden.id)
+      assert stored.document == garden.document
+      assert stored.sync_revision == 0
+      assert Gardens.garden_json(stored).document["backgroundImage"] == @png_data_url
     end
   end
 
@@ -290,16 +232,9 @@ defmodule PermaplannerWeb.GardenControllerTest do
 
     {:ok, garden} = Gardens.create_garden(user, %{"name" => "With bg", "document" => document})
 
-    update_doc =
-      garden.document
-      |> Map.put("syncRevision", 0)
-      |> Map.put("plants", [%{"id" => "p1", "speciesId" => "comfrey", "cultivarId" => nil}])
-
-    conn =
-      put(conn, "/api/gardens/#{garden.id}", %{
-        "document" => update_doc,
-        "syncRevision" => 0
-      })
+    plant = %{"id" => "p1", "speciesId" => "comfrey", "cultivarId" => nil}
+    update = Map.put(garden.document, "plants", [plant])
+    conn = put_json(conn, garden.id, %{"document" => update, "syncRevision" => 0})
 
     assert %{"syncRevision" => 1} = json_response(conn, 200)
     assert Repo.get!(GardenBackgroundImage, garden.id)
@@ -316,16 +251,8 @@ defmodule PermaplannerWeb.GardenControllerTest do
 
     {:ok, garden} = Gardens.create_garden(user, %{"name" => "With bg", "document" => document})
 
-    update_doc =
-      garden.document
-      |> Map.put("syncRevision", 0)
-      |> Map.put("backgroundImage", nil)
-
-    conn =
-      put(conn, "/api/gardens/#{garden.id}", %{
-        "document" => update_doc,
-        "syncRevision" => 0
-      })
+    update = Map.put(garden.document, "backgroundImage", nil)
+    conn = put_json(conn, garden.id, %{"document" => update, "syncRevision" => 0})
 
     assert %{"syncRevision" => 1} = json_response(conn, 200)
     refute Repo.get(GardenBackgroundImage, garden.id)
@@ -344,9 +271,7 @@ defmodule PermaplannerWeb.GardenControllerTest do
 
     assert conn |> post("/api/gardens", %{"document" => invalid}) |> json_response(422)
 
-    assert conn
-           |> put("/api/gardens/#{garden.id}", %{"document" => invalid})
-           |> json_response(422)
+    assert put_json(conn, garden.id, %{"document" => invalid}) |> json_response(422)
 
     assert %{"error" => "invalid_document"} =
              conn
@@ -367,10 +292,33 @@ defmodule PermaplannerWeb.GardenControllerTest do
 
     assert %{"error" => "stale_revision"} =
              conn
-             |> put("/api/gardens/#{garden.id}", %{"document" => update})
+             |> put_json(garden.id, %{"document" => update})
              |> json_response(409)
 
     assert Gardens.garden_json(Gardens.get_garden!(user, garden.id)).document == document
+  end
+
+  defp put_json(conn, id, params) do
+    conn
+    |> put_req_header("content-type", "application/json")
+    |> put("/api/gardens/#{id}", Jason.encode!(params))
+  end
+
+  defp put_multipart(conn, id, document, bytes) do
+    boundary = "garden-upload-boundary"
+
+    body =
+      IO.iodata_to_binary([
+        "--#{boundary}\r\nContent-Disposition: form-data; name=\"document\"\r\n\r\n",
+        document,
+        "\r\n--#{boundary}\r\nContent-Disposition: form-data; name=\"backgroundImage\"; filename=\"map.png\"\r\nContent-Type: image/png\r\n\r\n",
+        bytes,
+        "\r\n--#{boundary}--\r\n"
+      ])
+
+    conn
+    |> put_req_header("content-type", "multipart/form-data; boundary=#{boundary}")
+    |> put("/api/gardens/#{id}", body)
   end
 
   defp registered_user! do

@@ -4,9 +4,10 @@ defmodule Permaplanner.MixProject do
   def project do
     [
       app: :permaplanner,
-      version: "0.41.10",
+      version: "0.41.11",
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
+      listeners: [Phoenix.CodeReloader],
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps(),
@@ -35,19 +36,19 @@ defmodule Permaplanner.MixProject do
 
   defp deps do
     [
-      {:phoenix, "~> 1.8.17"},
+      {:phoenix, "~> 1.8.19"},
       {:phoenix_html, "~> 4.4"},
-      {:phoenix_live_view, "~> 1.2"},
+      {:phoenix_live_view, ">= 1.2.18 and < 2.0.0"},
       {:phoenix_ecto, "~> 4.7"},
-      {:ecto_sql, "~> 3.14"},
-      {:postgrex, "~> 0.23.0"},
+      {:ecto_sql, "~> 3.15"},
+      {:postgrex, "~> 0.23.1"},
       {:plug_cowboy, "~> 2.9"},
       {:jason, "~> 1.4"},
       {:bcrypt_elixir, "~> 4.0"},
       {:nimble_totp, "~> 1.0"},
       {:eqrcode, "~> 0.3"},
       {:phoenix_live_reload, "~> 1.7", only: :dev},
-      {:lazy_html, "~> 0.1.16", only: :test}
+      {:lazy_html, "~> 0.1.17", only: :test}
     ]
   end
 

@@ -28,7 +28,7 @@ defmodule PermaplannerWeb.MCPControllerTest do
     assert %{"result" => %{}} = rpc(conn, "ping", %{})
 
     assert conn
-           |> post("/mcp", %{"jsonrpc" => "2.0", "method" => "notifications/initialized"})
+           |> post_mcp(%{"jsonrpc" => "2.0", "method" => "notifications/initialized"})
            |> response(202) == ""
 
     assert conn |> get("/mcp") |> response(405) == ""
@@ -187,11 +187,11 @@ defmodule PermaplannerWeb.MCPControllerTest do
     assert %{"error" => %{"code" => -32601}} = rpc(conn, "missing", %{})
 
     assert %{"error" => %{"code" => -32600}} =
-             conn |> post("/mcp", %{"id" => nil}) |> json_response(400)
+             conn |> post_mcp(%{"id" => nil}) |> json_response(400)
 
     assert conn
            |> put_req_header("mcp-protocol-version", "invalid")
-           |> post("/mcp", %{})
+           |> post_mcp(%{})
            |> json_response(400)
   end
 
@@ -206,7 +206,7 @@ defmodule PermaplannerWeb.MCPControllerTest do
           build_conn() |> init_test_session(%{"user_token" => session}),
           build_conn() |> put_req_header("authorization", "Bearer " <> session)
         ] do
-      response = post(unauthorized, "/mcp", %{})
+      response = post_mcp(unauthorized, %{})
       assert %{"error" => "unauthorized"} = json_response(response, 401)
       assert [challenge] = get_resp_header(response, "www-authenticate")
       assert challenge =~ "oauth-protected-resource"
@@ -214,15 +214,21 @@ defmodule PermaplannerWeb.MCPControllerTest do
 
     assert conn
            |> put_req_header("origin", "https://evil.example")
-           |> post("/mcp", %{})
+           |> post_mcp(%{})
            |> response(403)
   end
 
   defp tool(conn, name, args), do: rpc(conn, "tools/call", %{"name" => name, "arguments" => args})
 
-  defp rpc(conn, method, params),
-    do:
-      conn
-      |> post("/mcp", %{"jsonrpc" => "2.0", "id" => 1, "method" => method, "params" => params})
-      |> json_response(200)
+  defp rpc(conn, method, params) do
+    conn
+    |> post_mcp(%{"jsonrpc" => "2.0", "id" => 1, "method" => method, "params" => params})
+    |> json_response(200)
+  end
+
+  defp post_mcp(conn, request) do
+    conn
+    |> put_req_header("content-type", "application/json")
+    |> post("/mcp", Jason.encode!(request))
+  end
 end

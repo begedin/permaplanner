@@ -1,7 +1,7 @@
 # syntax = docker/dockerfile:1
 
-ARG NODE_VERSION=26.13.1
-ARG ELIXIR_IMAGE=hexpm/elixir:1.20.5-erlang-29.1.3-debian-trixie-20261123-slim
+ARG NODE_VERSION=26.15.1
+ARG ELIXIR_IMAGE=hexpm/elixir:1.20.5-erlang-29.2.1-debian-trixie-20261218-slim
 
 FROM node:${NODE_VERSION}-slim AS frontend
 
