@@ -5,8 +5,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   buildGardenPicks,
   catalogGroups,
-  catalogPick,
   defaultCatalogPick,
+  type PlantPick,
   type PlantPickGroup,
 } from './catalogPlantPick';
 import { resolveUserPlant } from './resolvePlant';
@@ -16,7 +16,14 @@ afterEach(cleanup);
 
 const openList = async (groups: PlantPickGroup[] = catalogGroups) => {
   const wrapper = render(PlantCatalogCombobox, {
-    props: { groups, modelValue: defaultCatalogPick },
+    props: {
+      groups,
+      modelValue: defaultCatalogPick,
+      search: '',
+      'onUpdate:search': (search: string) => wrapper.rerender({ search }),
+      'onUpdate:modelValue': (modelValue: PlantPick | null) =>
+        wrapper.rerender({ modelValue, search: '' }),
+    },
   });
   await fireEvent.click(await wrapper.findByRole('button', { name: /Open plant list/ }));
   return wrapper;
@@ -28,6 +35,7 @@ it('shows the supplied label and placeholder without selecting a plant', async (
     props: {
       groups: catalogGroups,
       modelValue: null,
+      search: '',
       'onUpdate:modelValue': onUpdate,
       label: 'Pick a plant',
       placeholder: 'Type to filter…',
@@ -60,7 +68,7 @@ it('searches plant names without matching the Your garden heading', async () => 
   expect(wrapper.getByText('No matches')).toBeVisible();
 });
 
-it('groups cultivars by species and filters by Latin and common names', async () => {
+it('groups cultivars by species and clears the name filter after selection', async () => {
   const wrapper = await openList();
   await waitFor(() => {
     const apple = wrapper.getByRole('group', { name: 'Apple (Malus domestica)' });
@@ -75,21 +83,12 @@ it('groups cultivars by species and filters by Latin and common names', async ()
     expect(wrapper.queryByText(/Comfrey/)).not.toBeInTheDocument();
   });
   await fireEvent.update(input, 'apple fuji');
-  expect(wrapper.getByRole('option')).toHaveTextContent('Fuji');
-});
-
-it('clears the search query when modelValue changes', async () => {
-  const wrapper = await openList();
-  await fireEvent.update(wrapper.getByRole('combobox'), 'comfrey');
+  const fuji = wrapper.getByRole('option');
+  expect(fuji).toHaveAccessibleName('Fuji');
+  await fireEvent.mouseDown(fuji);
+  expect(input).toHaveValue('Apple (Malus domestica) — Fuji');
+  await fireEvent.click(wrapper.getByRole('button', { name: /Open plant list/ }));
   await waitFor(() => {
     expect(wrapper.getByText(/Comfrey/)).toBeVisible();
-  });
-
-  const next = catalogPick('comfrey', null)!;
-  await wrapper.rerender({ modelValue: next });
-
-  await waitFor(() => {
-    expect(wrapper.getByRole('combobox')).toHaveValue(next.inputLabel);
-    expect(wrapper.getByText(/Apple/)).toBeVisible();
   });
 });

@@ -1,4 +1,5 @@
 import '@/testing/vitestPlantCatalog';
+import type { UserPlant } from '@/garden/gardenTypes';
 import { useGardenStore } from '@/garden/useGardenStore';
 import { usePlanCommandHistory } from '@/garden/usePlanCommandHistory';
 import { usePlanStateStore } from '@/garden/usePlanStateStore';
@@ -42,6 +43,33 @@ it('creates a plant from catalog defaults', async () => {
   await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
   expect(usePlanStateStore().state.plants).toEqual([
     { id: expect.any(String), speciesId: 'apple', cultivarId: null },
+  ]);
+});
+
+it('requires a new species selection when the cultivar search changes', async () => {
+  await renderPlants();
+  await fireEvent.click(screen.getByRole('button', { name: 'New custom cultivar' }));
+  await flushPromises();
+  await fireEvent.update(screen.getByLabelText('Cultivar name'), 'Summer gold');
+  const species = screen.getByRole('combobox', { name: 'Catalog species' });
+  const create = screen.getByRole('button', { name: 'Create' });
+  await fireEvent.update(species, 'de');
+  expect(screen.queryByRole('option', { name: /Apple/ })).not.toBeInTheDocument();
+  await fireEvent.update(species, 'malus');
+  await fireEvent.mouseDown(screen.getByRole('option', { name: /Apple/ }));
+  expect(create).toBeEnabled();
+
+  await fireEvent.update(species, '');
+  await fireEvent.blur(species);
+  expect(create).toBeDisabled();
+  await fireEvent.update(species, 'basil');
+  await fireEvent.keyDown(species, { key: 'Tab' });
+  expect(create).toBeDisabled();
+  await fireEvent.update(species, 'ocimum');
+  await fireEvent.mouseDown(screen.getByRole('option', { name: /Basil/ }));
+  await fireEvent.click(create);
+  expect(usePlanStateStore().state.plants).toMatchObject([
+    { speciesId: 'basil', cultivarId: null, cultivarOverride: { name: 'Summer gold' } },
   ]);
 });
 
@@ -105,6 +133,65 @@ it('keeps function, layer, name, and icon edits through save and reopen', async 
   expect(wildfire).toBeChecked();
   expect(root).toBeChecked();
   expect(screen.getByRole('button', { name: 'bouquet', pressed: true })).toBeVisible();
+});
+
+it('restores each catalog field without keeping hidden species or cultivar overrides', async () => {
+  const plan = usePlanStateStore().state;
+  const catalog = { id: 'hibiscus', speciesId: 'hibiscus', cultivarId: 'lord_baltimore' };
+  const customized = {
+    ...catalog,
+    speciesOverride: { name: 'Patio shrub', layers: ['shrub'], functions: [] },
+    cultivarOverride: { name: 'Ruby', layers: [] },
+    profile: {
+      blooming: null,
+      harvest: { start: 12, end: 2 },
+      spreadM: 2,
+      maturityYears: 3,
+    },
+  } satisfies UserPlant;
+  plan.plants = [
+    {
+      ...customized,
+      speciesOverride: { ...customized.speciesOverride, iconId: 'tree' },
+      cultivarOverride: { ...customized.cultivarOverride, iconId: 'bouquet' },
+    },
+  ];
+  await renderPlants();
+  await chooseSavedPlant(/^Ruby /);
+
+  const apply = screen.getByRole('button', { name: 'Apply changes' });
+  const restore = async (field: string) => {
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Restore default ' + field }),
+    );
+  };
+  await restore('icon');
+  await fireEvent.click(apply);
+  expect(plan.plants).toEqual([customized]);
+  for (const field of [
+    'species name',
+    'cultivar name',
+    'functions',
+    'layers',
+    'bloom months',
+    'harvest months',
+    'mature width',
+    'years to maturity',
+  ]) {
+    await restore(field);
+  }
+  expect(screen.getByRole('checkbox', { name: 'Herb' })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Shrub' })).not.toBeChecked();
+  await fireEvent.update(
+    screen.getByRole('combobox', { name: 'Catalog species and cultivar' }),
+    'Cranberry',
+  );
+  await fireEvent.mouseDown(
+    screen.getByRole('option', { name: 'Rose mallow Cranberry' }),
+  );
+  expect(screen.getByRole('checkbox', { name: 'Shrub' })).toBeChecked();
+  await fireEvent.click(apply);
+  expect(plan.plants).toEqual([{ ...catalog, cultivarId: 'cranberry' }]);
 });
 
 it('groups saved cultivars by species and selects the matching catalog value for editing', async () => {

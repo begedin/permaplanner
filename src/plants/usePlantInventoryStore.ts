@@ -95,5 +95,5 @@ export const usePlantInventoryStore = defineStore('plantInventory', () => {
       .filter((group) => group.picks.length),
   );
 
-  return { search, guildId, status, byId, groups };
+  return { search, guildId, status, picks, byId, groups };
 });

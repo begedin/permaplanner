@@ -1,6 +1,6 @@
 <script lang="ts" setup>
   import { ComboboxButton, ComboboxInput, ComboboxOption } from '@headlessui/vue';
-  import { computed, nextTick, onMounted, ref, watch } from 'vue';
+  import { computed, nextTick, onMounted, ref } from 'vue';
 
   import AutoPositionedCombobox from '@/ui/AutoPositionedCombobox.vue';
   import UiIcon from '@/ui/uiIcons/UiIcon.vue';
@@ -10,14 +10,13 @@
     defineProps<{
       modelValue: PlantPick | null;
       groups: PlantPickGroup[];
-      search?: string;
+      search: string;
       label?: string;
       openLabel?: string;
       placeholder?: string;
       autofocus?: boolean;
     }>(),
     {
-      search: undefined,
       label: 'Species and cultivar',
       openLabel: 'Open plant list',
       placeholder: 'Search plants…',
@@ -39,14 +38,10 @@
     inputRef.value?.$el.select();
   });
 
-  const localQuery = ref('');
-  const updateSearch = (event: Event) => {
-    const value = (event.target as HTMLInputElement).value;
-    if (props.search === undefined) localQuery.value = value;
-    else emit('update:search', value);
-  };
+  // Headless UI selects the active option on blur and Tab. Require an explicit choice.
+  const leavingSearch = ref(false);
   const filteredPickGroups = computed(() => {
-    const terms = (props.search ?? localQuery.value)
+    const terms = props.search
       .toLowerCase()
       .split(/[\s,()·—]+/)
       .filter(Boolean);
@@ -61,13 +56,6 @@
       .filter((group) => group.picks.length);
   });
 
-  watch(
-    () => props.modelValue?.id,
-    () => {
-      localQuery.value = '';
-    },
-  );
-
   const displayPickLabel = (p: unknown): string =>
     props.search || (p as PlantPick | null)?.inputLabel || '';
 </script>
@@ -77,38 +65,47 @@
     :model-value="modelValue"
     by="id"
     @open-change="
-      if (!$event) localQuery = '';
+      leavingSearch = false;
       emit('open-change', $event);
     "
-    @update:model-value="emit('update:modelValue', $event)"
+    @update:model-value="!leavingSearch && emit('update:modelValue', $event)"
   >
     <template #label>
       {{ label }}
     </template>
     <template #anchor="{ open }">
-      <ComboboxInput
-        ref="inputRef"
-        class="w-full input-soft py-1 pl-2 pr-9 text-sm text-ink-800"
-        :placeholder="placeholder"
-        :display-value="displayPickLabel"
-        @change="updateSearch"
-        @keydown.enter="
-          if (!open) {
-            $event.preventDefault();
-            emit('submit');
-          }
-        "
-      />
-      <ComboboxButton
-        type="button"
-        class="btn-icon absolute inset-y-0 right-0 flex items-center px-2 text-ink-500 hover:text-ink-800"
-        :aria-label="openLabel"
+      <div
+        class="relative"
+        @focusin="leavingSearch = false"
+        @blur.capture="leavingSearch = true"
+        @keydown.tab.capture="leavingSearch = true"
+        @keydown.esc.capture="search && emit('update:search', '')"
       >
-        <UiIcon
-          name="chevron-down"
-          class="size-4"
+        <ComboboxInput
+          ref="inputRef"
+          class="w-full input-soft py-1 pl-2 pr-9 text-sm text-ink-800"
+          :placeholder="placeholder"
+          :display-value="displayPickLabel"
+          @change="emit('update:search', ($event.target as HTMLInputElement).value)"
+          @keydown.enter="
+            if (!open) {
+              $event.preventDefault();
+              emit('submit');
+            }
+          "
         />
-      </ComboboxButton>
+        <ComboboxButton
+          type="button"
+          class="btn-icon absolute inset-y-0 right-0 flex items-center px-2 text-ink-500 hover:text-ink-800"
+          :aria-label="openLabel"
+        >
+          <UiIcon
+            name="chevron-down"
+            class="size-4"
+          />
+        </ComboboxButton>
+      </div>
+      <slot name="actions" />
     </template>
     <template #options>
       <template v-if="filteredPickGroups.length === 0">

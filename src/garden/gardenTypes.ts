@@ -60,6 +60,7 @@ export type UserPlant = {
 };
 
 export type PlantSelection =
+  | { kind: 'new'; plant: UserPlant }
   | { kind: 'saved'; plantId: string }
   | { kind: 'catalog'; speciesId: string; cultivarId: string | null };
 

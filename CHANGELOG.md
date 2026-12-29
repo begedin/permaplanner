@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.44.0
+
+- [CHANGE] Create a missing species or cultivar from a guild search. Plants and Guilds use the same editor.
+- [CHANGE] Edit a saved plant across all its guilds or replace it in one guild.
+- [CHANGE] See how many plants an edit affects and which guilds use them. Restore catalog defaults one field at a time.
+
 ## 0.43.0
 
 - [CHANGE] The Garden plants list shows the count and guilds for each saved plant type. Counts include plants without a map position. Unused types stay in the list with a count of zero.

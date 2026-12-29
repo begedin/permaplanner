@@ -50,6 +50,17 @@ export const catalogGroups = plantCatalog.species
     return { id, label, picks };
   });
 
+export const speciesGroup = {
+  id: 'species',
+  label: 'Species',
+  picks: catalogGroups.map(({ label, picks: [species] }) => ({
+    ...species,
+    rowLabel: label,
+    inputLabel: label,
+    searchText: label.toLowerCase(),
+  })),
+};
+
 export const defaultCatalogPick = catalogGroups[0].picks[0];
 
 const catalogPicksById = new Map(

@@ -2,11 +2,6 @@
 
 ## Plants inventory and custom plants
 
-### Phase 3. Shared plant editor
-
-- [ ] Let growers create a missing species or cultivar directly from a guild search. Use the same editor in Plants and Guilds.
-- [ ] Show the scope of edits and let growers restore each catalog default for names, icons, functions, layers, bloom and harvest months, mature width and years to maturity.
-
 ### Phase 4. Catalog adoption
 
 - [ ] Offer **Use catalog entry** for a custom plant. Suggest possible matches and allow manual search. Preview changes and the number of individuals and guilds affected. Use catalog defaults unless the grower selects values to keep. Require confirmation.

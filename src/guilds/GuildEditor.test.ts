@@ -1,4 +1,5 @@
 import '@/testing/vitestPlantCatalog';
+import { usePlanCommandHistory } from '@/garden/usePlanCommandHistory';
 import { usePlanStateStore } from '@/garden/usePlanStateStore';
 import { within } from '@testing-library/dom';
 import { cleanup, fireEvent, waitFor } from '@testing-library/vue';
@@ -8,27 +9,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setActivePinia } from 'pinia';
 import { createTestingPinia } from '@pinia/testing';
 
-import {
-  defaultCatalogPick,
-  catalogPick,
-  type PlantPick,
-} from '@/catalog/catalogPlantPick';
+import { defaultCatalogPick } from '@/catalog/catalogPlantPick';
 import GuildEditor from './GuildEditor.vue';
-import PlantCatalogCombobox from '@/catalog/PlantCatalogCombobox.vue';
 import type { GardenThing, Guild, GuildLayer } from '@/garden/gardenTypes';
 import { createAuthedTestRouter } from '@/testing/authedTestSession';
-
-const comfreyPick = catalogPick('comfrey', null)!;
-const basilGenovesePick = catalogPick('basil', 'genovese')!;
-
-const setEditorPick = async (
-  wrapper: Awaited<ReturnType<typeof renderGuildEditor>>,
-  pick: PlantPick,
-) => {
-  const combobox = wrapper.findComponent(PlantCatalogCombobox);
-  await combobox.setValue(pick);
-  await nextTick();
-};
 
 const testGuild = {
   id: 'guild',
@@ -274,83 +258,70 @@ it('remove-one only affects the subgroup row that has duplicates', async () => {
   expect(usePlanStateStore().state.guilds[0].plants).toEqual([dupA, other]);
 });
 
-it('hides the add-plant editor until Add plant is clicked', async () => {
-  const wrapper = await renderGuildEditor();
-  expect(
-    card(wrapper).queryByRole('combobox', { name: 'Species and cultivar' }),
-  ).not.toBeInTheDocument();
-  expect(
-    card(wrapper).queryByRole('button', { name: 'Add to guild' }),
-  ).not.toBeInTheDocument();
-});
+const openAddPlant = async () => {
+  const ui = card(await renderGuildEditor());
+  await fireEvent.click(ui.getByRole('button', { name: 'Add plant to guild' }));
+  return ui;
+};
+
+const openComfreyEditor = async () => {
+  const plan = usePlanStateStore().state;
+  plan.plants = [{ id: 'plant', speciesId: 'comfrey', cultivarId: null }];
+  const thing = baseThing({ id: 'thing-a', plantId: 'plant' });
+  plan.guilds = [{ ...testGuild, name: 'Bed', plants: [{ ...thing }] }];
+  const ui = card(await renderGuildEditor());
+  await fireEvent.click(ui.getByRole('button', { name: 'Edit plant in bed' }));
+  return { ui, plan, thing };
+};
+
+const choosePlant = async (ui: ReturnType<typeof card>, query: string, name = query) => {
+  const input = ui.getByRole('combobox', { name: 'Species and cultivar' });
+  await fireEvent.update(input, query);
+  await fireEvent.mouseDown(ui.getByRole('option', { name }));
+};
 
 it('adds the default catalog plant when Add to guild is clicked', async () => {
   const pick = defaultCatalogPick.selection;
-  const wrapper = await renderGuildEditor();
-  await fireEvent.click(
-    card(wrapper).getByRole('button', { name: 'Add plant to guild' }),
-  );
-  await nextTick();
-  await fireEvent.click(card(wrapper).getByRole('button', { name: 'Add to guild' }));
+  const ui = await openAddPlant();
+  await fireEvent.click(ui.getByRole('button', { name: 'Add to guild' }));
 
   expect(usePlanStateStore().state.plants).toMatchObject([
     { speciesId: pick.speciesId, cultivarId: pick.cultivarId },
   ]);
   expect(usePlanStateStore().state.guilds[0].plants).toHaveLength(1);
   expect(
-    card(wrapper).queryByRole('combobox', { name: 'Species and cultivar' }),
+    ui.queryByRole('combobox', { name: 'Species and cultivar' }),
   ).not.toBeInTheDocument();
 });
 
 it('adds the selected plant when Enter is pressed in the editor', async () => {
-  const wrapper = await renderGuildEditor();
-  await fireEvent.click(
-    card(wrapper).getByRole('button', { name: 'Add plant to guild' }),
-  );
-  await nextTick();
-
-  await setEditorPick(wrapper, comfreyPick);
-  await fireEvent.keyDown(
-    card(wrapper).getByRole('combobox', { name: 'Species and cultivar' }),
-    { key: 'Enter' },
-  );
+  const ui = await openAddPlant();
+  await choosePlant(ui, 'Comfrey', 'Default');
+  await fireEvent.keyDown(ui.getByRole('combobox'), { key: 'Enter' });
 
   expect(usePlanStateStore().state.guilds[0].plants).toHaveLength(1);
-  expect(usePlanStateStore().state.plants[0]).toMatchObject({
-    speciesId: 'comfrey',
-    cultivarId: null,
-  });
+  expect(usePlanStateStore().state.plants).toMatchObject([
+    { speciesId: 'comfrey', cultivarId: null },
+  ]);
 });
 
 it('opens the editor for an existing plant and updates it on confirm', async () => {
-  const plan = usePlanStateStore().state;
-  plan.plants = [{ id: 'plant', speciesId: 'comfrey', cultivarId: null }];
-  const thing = baseThing({ id: 'thing-a', plantId: 'plant' });
-  plan.guilds = [{ ...testGuild, name: 'Bed', plants: [thing] }];
-
-  const wrapper = await renderGuildEditor();
-  await fireEvent.click(card(wrapper).getByRole('button', { name: 'Edit plant in bed' }));
-  await nextTick();
-
-  const input = card(wrapper).getByRole('combobox', { name: 'Species and cultivar' });
+  const { ui, plan, thing } = await openComfreyEditor();
+  const input = ui.getByRole('combobox', { name: 'Species and cultivar' });
+  const label = 'Comfrey (default) (Symphytum officinale)';
   expect(input).toBeVisible();
   expect(
-    card(wrapper).queryByRole('button', { name: 'Add plant to guild' }),
+    ui.queryByRole('button', { name: 'Add plant to guild' }),
   ).not.toBeInTheDocument();
-  expect(card(wrapper).queryByLabelText('Comfrey')).not.toBeInTheDocument();
+  expect(ui.queryByLabelText('Comfrey')).not.toBeInTheDocument();
   await waitFor(() => {
     expect(input).toHaveFocus();
-    expect(input).toHaveValue(comfreyPick.inputLabel);
-    expect(input).toMatchObject({
-      selectionStart: 0,
-      selectionEnd: comfreyPick.inputLabel.length,
-    });
+    expect(input).toHaveValue(label);
+    expect(input).toMatchObject({ selectionStart: 0, selectionEnd: label.length });
   });
 
-  await setEditorPick(wrapper, basilGenovesePick);
-  await fireEvent.click(
-    card(wrapper).getByRole('button', { name: 'Save plant in guild' }),
-  );
+  await choosePlant(ui, 'Genovese');
+  await fireEvent.click(ui.getByRole('button', { name: 'Save plant in guild' }));
 
   expect(plan.guilds[0].plants).toEqual([
     { ...thing, plantId: plan.plants[1].id, nameOrCultivar: 'Genovese' },
@@ -361,45 +332,52 @@ it('opens the editor for an existing plant and updates it on confirm', async () 
   ]);
 });
 
-it('cancels add plant without changing the guild', async () => {
-  const wrapper = await renderGuildEditor();
+it('keeps the search on cancel and undoes a new plant and its guild assignment together', async () => {
+  const ui = await openAddPlant();
+  const search = ui.getByRole('combobox', { name: 'Species and cultivar' });
+  await fireEvent.update(search, 'Winter shrub');
+  const create = ui.getByRole('button', { name: 'New custom species' });
+  await fireEvent.click(create);
   await fireEvent.click(
-    card(wrapper).getByRole('button', { name: 'Add plant to guild' }),
+    within(ui.getByRole('dialog')).getByRole('button', { name: 'Cancel' }),
   );
-  await fireEvent.click(
-    card(wrapper).getByRole('button', { name: 'Cancel adding plant' }),
-  );
+  expect(search).toHaveValue('Winter shrub');
+  const plan = usePlanStateStore().state;
+  expect(plan.plants).toEqual([]);
+  await fireEvent.click(create);
+  await fireEvent.click(ui.getByRole('button', { name: 'Create and add' }));
+  const history = usePlanCommandHistory();
+  history.undo();
+  expect(plan).toMatchObject({ plants: [], guilds: [{ plants: [] }] });
+  history.redo();
+  expect(plan).toMatchObject({
+    plants: [{ speciesId: 'unknown', speciesOverride: { name: 'Winter shrub' } }],
+    guilds: [
+      { plants: [{ plantId: plan.plants[0].id, nameOrCultivar: 'Winter shrub' }] },
+    ],
+  });
+});
+
+it('opens and cancels the add-plant editor without changing the guild', async () => {
+  const ui = card(await renderGuildEditor());
+  const search = () => ui.queryByRole('combobox', { name: 'Species and cultivar' });
+  expect(search()).not.toBeInTheDocument();
+  expect(ui.queryByRole('button', { name: 'Add to guild' })).not.toBeInTheDocument();
+  await fireEvent.click(ui.getByRole('button', { name: 'Add plant to guild' }));
+  await fireEvent.click(ui.getByRole('button', { name: 'Cancel adding plant' }));
 
   expect(usePlanStateStore().state.guilds[0].plants).toEqual([]);
-  expect(
-    card(wrapper).queryByRole('combobox', { name: 'Species and cultivar' }),
-  ).not.toBeInTheDocument();
-  expect(card(wrapper).getByRole('button', { name: 'Add plant to guild' })).toBeVisible();
+  expect(search()).not.toBeInTheDocument();
+  expect(ui.getByRole('button', { name: 'Add plant to guild' })).toBeVisible();
 });
 
 it('cancels edit plant without changing the guild', async () => {
-  usePlanStateStore().state.plants = [
-    { id: 'plant', speciesId: 'comfrey', cultivarId: null },
-  ];
-  usePlanStateStore().state.guilds = [
-    {
-      ...testGuild,
-      name: 'Bed',
-      plants: [baseThing({ id: 'thing-a', plantId: 'plant' })],
-    },
-  ];
+  const { ui, plan, thing } = await openComfreyEditor();
+  await choosePlant(ui, 'Genovese');
+  await fireEvent.click(ui.getByRole('button', { name: 'Cancel editing plant' }));
 
-  const wrapper = await renderGuildEditor();
-  await fireEvent.click(card(wrapper).getByRole('button', { name: 'Edit plant in bed' }));
-  await setEditorPick(wrapper, basilGenovesePick);
-  await fireEvent.click(
-    card(wrapper).getByRole('button', { name: 'Cancel editing plant' }),
-  );
-
-  expect(usePlanStateStore().state.guilds[0].plants).toEqual([
-    baseThing({ id: 'thing-a', plantId: 'plant' }),
-  ]);
-  expect(card(wrapper).getByRole('button', { name: /^Expand Comfrey / })).toBeVisible();
+  expect(plan.guilds[0].plants).toEqual([thing]);
+  expect(ui.getByRole('button', { name: /^Expand Comfrey / })).toBeVisible();
 });
 
 it('expands a plant group to edit per-instance phase and condition', async () => {

@@ -101,7 +101,7 @@ test('creates a custom species on a phone and reuses it in a guild', async ({ pa
   await page.getByRole('combobox', { name: 'Bloom end' }).selectOption({ label: 'Feb' });
   const width = page.getByLabel('Mature width (m)');
   await width.fill('-1');
-  const maturity = page.getByLabel('Years to maturity');
+  const maturity = page.getByRole('spinbutton', { name: 'Years to maturity' });
   await maturity.pressSequentially('1.05');
   await expect(width).toHaveValue('-1');
   await page.getByRole('button', { name: 'Create' }).click();
@@ -277,3 +277,98 @@ layoutTest(
     await expect(page.getByRole('article', { name: 'Unmapped guild' })).toBeVisible();
   },
 );
+
+for (const width of [1280, 390]) {
+  layoutTest(
+    `creates missing plants from a guild search at ${width}px`,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const apples = createGrannySmiths();
+      apples.plant.profile = { spreadM: 4, harvest: null };
+      await importLayoutGarden(page, [apples]);
+      await page.goto('/guilds/unmapped');
+      await addPlantToGuild(
+        page,
+        'Granny Smith',
+        'Apple (Malus domestica), Granny Smith',
+      );
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByRole('button', { name: 'Plan', exact: true }).waitFor();
+      await page.goto('/guilds/bed');
+      const edit = page.getByRole('button', { name: 'Edit plant in bed' });
+      const search = page.getByRole('combobox', {
+        name: 'Species and cultivar',
+        exact: true,
+      });
+      const dialog = page.getByRole('dialog');
+      await edit.click();
+      await page.getByRole('button', { name: /Edit saved plant/ }).click();
+      await expect(dialog).toContainText(
+        'Changes affect 3 plants in 2 guilds. Orchard, Unmapped guild',
+      );
+      await dialog
+        .getByRole('button', { name: 'Restore default harvest months' })
+        .click();
+      await expect(dialog.getByLabel('Harvest start')).toHaveValue('');
+      await expect(dialog.getByLabel('Mature width (m)')).toHaveValue('4');
+      await dialog.getByRole('button', { name: 'Apply changes' }).click();
+
+      await edit.click();
+      await expect(page.getByText('Or replace 2 plants in Orchard only.')).toBeVisible();
+      await search.fill('Winter shrub');
+      await expect(page.getByText('No matches')).toBeVisible();
+      await page.getByRole('button', { name: 'New custom species' }).tap();
+      await expect(dialog.getByLabel('Species name', { exact: true })).toHaveValue(
+        'Winter shrub',
+      );
+      await dialog.getByRole('button', { name: 'Create and replace' }).click();
+      await expect(page.getByText('Winter shrub (2)')).toBeVisible();
+      await page.getByRole('button', { name: 'Add plant to guild' }).click();
+      await search.fill('Summer gold');
+      await page.getByRole('button', { name: 'New custom cultivar' }).tap();
+      const create = dialog.getByRole('button', { name: 'Create and add' });
+      await expect(create).toBeDisabled();
+      await expect(dialog.getByLabel('Cultivar name', { exact: true })).toHaveValue(
+        'Summer gold',
+      );
+      const species = dialog.getByRole('combobox', { name: 'Catalog species' });
+      await species.fill('pear');
+      await species.press('Enter');
+      await expect(create).toBeEnabled();
+      await species.fill('pearr');
+      await species.press('Tab');
+      await expect(create).toBeDisabled();
+      await species.fill('apple');
+      await dialog
+        .getByRole('option', { name: 'Apple (Malus domestica)', exact: true })
+        .click();
+      await create.click();
+      await expect(
+        page.getByRole('button', { name: /Expand Apple .*Summer gold/ }),
+      ).toBeVisible();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByRole('button', { name: 'Plan', exact: true }).waitFor();
+      await page.goto('/guilds/unmapped');
+      const otherGuild = page.getByRole('article', { name: 'Unmapped guild' });
+      await expect(
+        otherGuild.getByRole('button', { name: /Expand .*Granny Smith/ }),
+      ).toBeVisible();
+      await expect(otherGuild.getByText(/Harvest Aug–Oct/)).toBeVisible();
+      await expect(otherGuild.getByText(/Winter shrub/)).toHaveCount(0);
+      await openNavTab(page, 'Plants');
+      await page
+        .getByRole('combobox', { name: 'Saved garden plant' })
+        .fill('Summer gold');
+      await page.getByRole('option', { name: /Summer gold 1 plant/ }).click();
+      await expect(
+        page.getByText('Changes affect 1 plant in 1 guild. Orchard'),
+      ).toBeVisible();
+      await expect(page.getByLabel('Custom cultivar label (optional)')).toHaveValue(
+        'Summer gold',
+      );
+      await expect(
+        page.getByRole('button', { name: 'Restore default cultivar name' }),
+      ).toHaveCount(0);
+    },
+  );
+}

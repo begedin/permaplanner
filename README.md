@@ -183,11 +183,16 @@ the same across guilds. A custom species uses `speciesId: "unknown"` and
 `speciesOverride.name`. A local cultivar uses `cultivarId: null` and
 `cultivarOverride.name`. A local cultivar can inherit from a catalog species.
 
-In **Plants**, select **New custom species** to enter a missing species. For a
-missing cultivar, select the catalog species with **Default** and enter a cultivar
-name. Set the seasons and growth, then select **Create** or **Apply changes**.
-Select **Save** to save the garden. In a guild, use **Your garden** in the plant
-list to select the saved plant type.
+In **Plants** or a guild plant search, select **New custom species** or
+**New custom cultivar**. The guild editor copies the search text into the name.
+For a new cultivar, select its catalog species. Create the plant, then select
+**Save** to save the garden. Other guilds can select it under **Your garden**.
+
+In a guild, use **Edit saved plant** to change the plant type in all its guilds.
+The editor shows the plant count and guild names. To replace only the plants
+in the current guild, select a different plant in the guild search instead.
+Use **Restore default** beside a field to remove its override. Select
+**Apply changes** to apply the edits.
 
 Each profile field is optional. Omit a field to use the catalog value.
 

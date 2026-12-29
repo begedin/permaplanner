@@ -150,6 +150,12 @@ export const useGardenStore = defineStore('garden', () => {
   };
 
   const resolvePlantId = (selection: PlantSelection) => {
+    if (selection.kind === 'new') {
+      const { plant } = selection;
+      if (plantsById.value[plant.id]) return;
+      plants.value.push(JSON.parse(JSON.stringify(plant)));
+      return plant.id;
+    }
     if (selection.kind === 'saved') return plantsById.value[selection.plantId]?.id;
     const { speciesId, cultivarId } = selection;
     const existing = catalogLinks.value.reusable.get(catalogKey(speciesId, cultivarId));

@@ -23,7 +23,8 @@
   } from '@/observations/observations';
   import { useGardenStore } from '@/garden/useGardenStore';
   import PlantPhenologyCalendar from '@/calendar/PlantPhenologyCalendar.vue';
-  import PlantCatalogCombobox from '@/catalog/PlantCatalogCombobox.vue';
+  import GuildPlantPicker from './GuildPlantPicker.vue';
+  import { usePlantInventoryStore } from '@/plants/usePlantInventoryStore';
   import PlantIcon from '@/plants/PlantIcon.vue';
   import PlantVigorRating from '@/plants/PlantVigorRating.vue';
   import RadioButtonGroup from '@/ui/RadioButtonGroup.vue';
@@ -34,6 +35,8 @@
   import { useGuildSearch } from './useGuildSearch';
 
   const garden = useGardenStore();
+  const inventory = usePlantInventoryStore();
+  const picker = ref<{ plantId?: string }>();
   const recording = ref<ObservationLocation>();
 
   const props = defineProps<{
@@ -62,16 +65,8 @@
   const {
     editingName,
     displayedName,
-    plantEditor,
-    selectedPick,
-    gardenPicks,
     setEditingName,
     commitName,
-    openAddPlantEditor,
-    openEditPlantEditor,
-    isEditingRow,
-    closePlantEditor,
-    onConfirmPlant,
     mulchStars,
     togglePlantGroup,
     expandedPlantGroupId,
@@ -111,7 +106,7 @@
   } satisfies Record<GuildLayer, number>;
   const sortedGuildPlants = computed(() => {
     const rows = groupedGuildPlants.value.map((row) => {
-      const detail = gardenPicks.value.byId.get(row.plantId)?.detail;
+      const detail = inventory.picks.byId.get(row.plantId)?.detail;
       return {
         ...row,
         name: row.label,
@@ -286,37 +281,12 @@
             >
               {{ row.layerLabels[0] || 'No layer assigned' }}
             </h4>
-            <div
-              v-if="isEditingRow(row)"
-              class="flex flex-row items-center gap-1 w-full border-b border-blossom-300 py-1 pl-1"
-              aria-label="Edit guild plant"
-            >
-              <div class="min-w-0 flex-1">
-                <PlantCatalogCombobox
-                  v-model="selectedPick"
-                  :groups="gardenPicks.guildGroups"
-                  autofocus
-                  @submit="onConfirmPlant"
-                />
-              </div>
-              <button
-                type="button"
-                class="shrink-0 text-sm btn-soft-muted btn-soft-sm disabled:opacity-50 py-1 px-2"
-                :disabled="!selectedPick"
-                aria-label="Save plant in guild"
-                @click.stop="onConfirmPlant"
-              >
-                Save
-              </button>
-              <button
-                type="button"
-                class="shrink-0 text-sm btn-soft-secondary btn-soft-sm py-1 px-2"
-                aria-label="Cancel editing plant"
-                @click.stop="closePlantEditor"
-              >
-                Cancel
-              </button>
-            </div>
+            <GuildPlantPicker
+              v-if="picker?.plantId === row.plantId"
+              :guild="guild"
+              :row="row"
+              @close="picker = undefined"
+            />
             <div
               v-else
               class="w-full border-b border-blossom-300"
@@ -391,7 +361,7 @@
                     title="Edit plant in bed"
                     aria-label="Edit plant in bed"
                     class="btn-icon bg-transparent hover:bg-blossom-100 p-0.5 px-1"
-                    @click.stop="openEditPlantEditor(row)"
+                    @click.stop="picker = { plantId: row.plantId }"
                   >
                     <UiIcon name="edit" />
                   </button>
@@ -557,45 +527,20 @@
             </div>
           </template>
           <button
-            v-if="!plantEditor"
+            v-if="!picker"
             type="button"
             title="Add plant to guild"
             aria-label="Add plant to guild"
             class="btn-icon self-start bg-transparent hover:bg-parchment-200 p-0.5 px-1 text-sm leading-none border border-dashed border-parchment-400/50"
-            @click.stop="openAddPlantEditor"
+            @click.stop="picker = {}"
           >
             <UiIcon name="add" />
           </button>
-          <div
-            v-else-if="plantEditor?.kind === 'add'"
-            class="flex flex-row items-center gap-1 w-full border-b border-blossom-300 py-1"
-            aria-label="Add guild plant"
-          >
-            <div class="min-w-0 flex-1">
-              <PlantCatalogCombobox
-                v-model="selectedPick"
-                :groups="gardenPicks.guildGroups"
-                @submit="onConfirmPlant"
-              />
-            </div>
-            <button
-              type="button"
-              class="shrink-0 text-sm btn-soft-muted btn-soft-sm disabled:opacity-50 py-1 px-2"
-              :disabled="!selectedPick"
-              aria-label="Add to guild"
-              @click.stop="onConfirmPlant"
-            >
-              Add
-            </button>
-            <button
-              type="button"
-              class="shrink-0 text-sm btn-soft-secondary btn-soft-sm py-1 px-2"
-              aria-label="Cancel adding plant"
-              @click.stop="closePlantEditor"
-            >
-              Cancel
-            </button>
-          </div>
+          <GuildPlantPicker
+            v-else-if="!picker.plantId"
+            :guild="guild"
+            @close="picker = undefined"
+          />
         </div>
         <div class="flex flex-col gap-1 w-full">
           <GuildCardSectionLabel>Functions</GuildCardSectionLabel>

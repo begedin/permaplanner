@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { CATALOG_MONTH_LABELS, formatMonthPeriod } from '@/catalog/plantCatalog';
   import type { Plant, UserPlant } from '@/garden/gardenTypes';
+  import RestoreDefault from './RestoreDefault.vue';
 
   defineProps<{ defaults: Plant }>();
   const profile = defineModel<UserPlant['profile']>();
@@ -91,24 +92,38 @@
           </option>
         </select>
       </label>
+      <RestoreDefault
+        v-if="profile?.[key] !== undefined"
+        :field="label.toLowerCase() + ' months'"
+        class="col-span-2 justify-self-start"
+        @click="update({ [key]: undefined })"
+      />
     </div>
     <div class="grid grid-cols-2 gap-2">
-      <label
+      <div
         v-for="(label, key) in growth"
         :key="key"
-        class="grid gap-1"
+        class="grid content-start gap-1"
       >
-        {{ label }}
-        <input
-          v-positive
-          type="number"
-          step="any"
-          class="min-w-0 input-soft p-1"
-          :value="profile?.[key]"
-          :placeholder="defaults[key] ? 'Default · ' + defaults[key] : 'Unknown'"
-          @change="changeGrowth(key, $event.target as HTMLInputElement)"
+        <label class="grid gap-1">
+          {{ label }}
+          <input
+            v-positive
+            type="number"
+            step="any"
+            class="min-w-0 input-soft p-1"
+            :value="profile?.[key]"
+            :placeholder="defaults[key] ? 'Default · ' + defaults[key] : 'Unknown'"
+            @change="changeGrowth(key, $event.target as HTMLInputElement)"
+          />
+        </label>
+        <RestoreDefault
+          v-if="profile?.[key] !== undefined"
+          :field="key === 'spreadM' ? 'mature width' : 'years to maturity'"
+          class="justify-self-start"
+          @click="update({ [key]: undefined })"
         />
-      </label>
+      </div>
     </div>
   </fieldset>
 </template>
