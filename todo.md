@@ -2,11 +2,6 @@
 
 ## Plants inventory and custom plants
 
-### Phase 2. Searchable inventory
-
-- [ ] Show the count and guilds for each saved plant type in the grouped Garden plants selector. Count individuals in guilds even before map placement. Keep unused types available with a count of zero.
-- [ ] Add guild search and filters for guild and catalog status. Show individuals by guild with condition, growth phase, latest observation and a link to the guild. Use a separate detail screen on phones. Keep the search and filters on return.
-
 ### Phase 3. Shared plant editor
 
 - [ ] Let growers create a missing species or cultivar directly from a guild search. Use the same editor in Plants and Guilds.

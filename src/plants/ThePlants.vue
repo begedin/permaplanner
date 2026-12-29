@@ -1,8 +1,9 @@
 <script setup lang="ts">
-  import { computed, ref } from 'vue';
+  import { computed, ref, watch } from 'vue';
+  import { useMediaQuery } from '@vueuse/core';
+  import { useRoute, useRouter } from 'vue-router';
   import { v4 as uuidV4 } from 'uuid';
   import {
-    buildGardenPicks,
     catalogGroups,
     catalogPick,
     defaultCatalogPick,
@@ -12,9 +13,11 @@
   import type { PlantOverrideFields, UserPlant } from '@/garden/gardenTypes';
   import { catalogPlantDetails } from '@/catalog/plantCatalog';
   import { isUnidentified, plantOrigin, resolveUserPlant } from '@/catalog/resolvePlant';
+  import { usePlantInventoryStore } from './usePlantInventoryStore';
   import { PLANT_ICON_IDS } from './plantIcons/iconIds';
   import PlantCatalogCombobox from '@/catalog/PlantCatalogCombobox.vue';
   import AppPageHeader from '@/AppPageHeader.vue';
+  import PlantGuildDetails from './PlantGuildDetails.vue';
   import PlantIcon from './PlantIcon.vue';
   import UiIcon from '@/ui/uiIcons/UiIcon.vue';
   import PlantFunctions from './PlantFunctions.vue';
@@ -23,23 +26,98 @@
   import GardenSaveButton from '@/session/GardenSaveButton.vue';
 
   const garden = useGardenStore();
+  const inventory = usePlantInventoryStore();
+  const route = useRoute();
+  const router = useRouter();
+  const compact = useMediaQuery('(width < 1024px)');
+  const savedPlant = computed(() =>
+    garden.plants.find((plant) => plant.id === route.query.plant),
+  );
+  const editorMode = computed(() => {
+    if (savedPlant.value) return 'saved';
+    const { create } = route.query;
+    return create === 'catalog' || create === 'custom' ? create : 'inventory';
+  });
+  const showDetail = computed(() => compact.value && editorMode.value !== 'inventory');
+  const showEditor = computed(() => !compact.value || editorMode.value !== 'inventory');
+  const savedListOpen = ref(false);
+  const editorSearch = ref('');
+  // Headless UI selects the active option on blur and Tab. Only an explicit choice opens details.
+  const leavingSearch = ref(false);
+  const form = ref<HTMLFormElement>();
 
-  const makeNewUserPlant = (): UserPlant => ({
-    id: uuidV4(),
-    speciesId: defaultCatalogPick.selection.speciesId,
-    cultivarId: null,
+  // Undo replaces every plant object, even when only a guild changed.
+  const savedProfile = computed(() => JSON.stringify(savedPlant.value));
+  const draftPlant = (): UserPlant => {
+    if (savedProfile.value) return JSON.parse(savedProfile.value);
+    return {
+      id: uuidV4(),
+      speciesId:
+        editorMode.value === 'custom'
+          ? 'unknown'
+          : defaultCatalogPick.selection.speciesId,
+      cultivarId: null,
+    };
+  };
+  const plantInEditing = ref(draftPlant());
+  watch([editorMode, savedProfile], ([mode], [previous]) => {
+    // The first edit activates the catalog draft already visible on desktop.
+    if (previous === 'inventory' && mode === 'catalog') return;
+    plantInEditing.value = draftPlant();
+    savedListOpen.value = false;
+    editorSearch.value = '';
+    if (form.value) form.value.scrollTop = 0;
   });
 
-  const plantInEditing = ref<UserPlant>(makeNewUserPlant());
+  const openEditor = (query: { plant: string } | { create: 'catalog' | 'custom' }) => {
+    editorSearch.value = '';
+    if (router.resolve({ query }).fullPath === route.fullPath) {
+      plantInEditing.value = draftPlant();
+      return;
+    }
+    router.push({
+      query,
+      state: { fromPlantInventory: editorMode.value === 'inventory' },
+    });
+  };
+
+  const returnToInventory = () => {
+    if (router.options.history.state.fromPlantInventory) router.back();
+    else router.replace({ query: {} });
+  };
+
+  watch(
+    [() => route.query.plant, savedPlant],
+    ([id, plant], [, previousPlant]) => {
+      if (!id || plant) return;
+      // Going back on a stale history entry would trap Forward on that entry.
+      if (previousPlant?.id === id) returnToInventory();
+      else router.replace({ query: {} });
+    },
+    { immediate: true },
+  );
+
+  // Field edits keep the draft object. Navigation replaces it.
+  watch(
+    plantInEditing,
+    (plant, previous) => {
+      if (plant === previous && editorMode.value === 'inventory')
+        openEditor({ create: 'catalog' });
+    },
+    { deep: true },
+  );
+
+  const savePlant = () => {
+    garden.savePlant(plantInEditing.value);
+    if (!savedPlant.value) router.replace({ query: { plant: plantInEditing.value.id } });
+  };
+
   const defaults = computed(() =>
     resolveUserPlant({ ...plantInEditing.value, profile: undefined }),
   );
 
   const resolvedPreview = computed(() => resolveUserPlant(plantInEditing.value));
 
-  const savedPlant = computed(() =>
-    garden.plants.find((p) => p.id === plantInEditing.value.id),
-  );
   const independent = computed(
     () =>
       plantInEditing.value.speciesId === 'unknown' &&
@@ -110,17 +188,24 @@
     setOverride(slot, { [field]: same ? undefined : value });
   };
 
-  const gardenPicks = computed(() =>
-    buildGardenPicks(garden.plants, garden.resolvedPlant, garden.catalogPlantIds),
+  const selectedEntry = computed(() => inventory.byId.get(plantInEditing.value.id));
+  const inventorySearch = computed({
+    get: () => (selectedEntry.value ? editorSearch.value : inventory.search),
+    set: (value: string) => {
+      if (selectedEntry.value) editorSearch.value = value;
+      else inventory.search = value;
+    },
+  });
+  const protectDelete = computed(
+    () => !showDetail.value && (savedListOpen.value || !!editorSearch.value),
   );
-  const savedListOpen = ref(false);
   const selectedPlant = computed({
-    get: () => gardenPicks.value.byId.get(plantInEditing.value.id)?.saved ?? null,
+    get: () => selectedEntry.value?.pick ?? null,
     set: (option: PlantPick | null) => {
       const pick = option?.selection;
-      if (pick?.kind !== 'saved') return;
-      const plant = garden.plants.find((p) => p.id === pick.plantId);
-      if (plant) plantInEditing.value = JSON.parse(JSON.stringify(plant));
+      if (leavingSearch.value || pick?.kind !== 'saved') return;
+      inventory.search = inventorySearch.value;
+      openEditor({ plant: pick.plantId });
     },
   });
 
@@ -145,50 +230,105 @@
       <GardenSaveButton />
     </AppPageHeader>
     <form
+      ref="form"
       class="paper-card p-4 pb-16 scroll-pb-16 grid grid-cols-1 lg:grid-cols-[minmax(12rem,1fr)_minmax(16rem,1fr)_minmax(22rem,1.4fr)] items-start gap-5 flex-1 min-h-0 overflow-auto"
-      @submit.prevent="garden.savePlant(plantInEditing)"
+      @submit.prevent="savePlant"
     >
       <section
         class="flex min-w-0 flex-col gap-3"
-        aria-labelledby="garden-plants"
+        :aria-labelledby="showDetail ? undefined : 'garden-plants'"
       >
         <h2
+          v-if="!showDetail"
           id="garden-plants"
           class="text-ink-800 font-medium"
         >
           Garden plants
         </h2>
+        <div
+          v-if="!showDetail && garden.plants.length"
+          class="grid grid-cols-2 gap-2 text-sm text-ink-700"
+        >
+          <label class="grid min-w-0 gap-1">
+            Guild
+            <select
+              v-model="inventory.guildId"
+              class="input-soft min-w-0 p-1.5"
+            >
+              <option value="">All guilds</option>
+              <option
+                v-for="guild in garden.guilds"
+                :key="guild.id"
+                :value="guild.id"
+              >
+                {{ guild.name || 'Unnamed guild' }}
+              </option>
+            </select>
+          </label>
+          <label class="grid min-w-0 gap-1">
+            Catalog status
+            <select
+              v-model="inventory.status"
+              class="input-soft min-w-0 p-1.5"
+            >
+              <option value="">All statuses</option>
+              <option value="catalog">Catalog</option>
+              <option value="customized">Customized</option>
+              <option value="custom">Custom</option>
+              <option value="unidentified">Unidentified</option>
+            </select>
+          </label>
+        </div>
         <!-- Closing the list can enable Delete before the browser sends the click. -->
         <div
-          v-if="garden.plants.length"
+          v-if="showDetail || garden.plants.length"
           class="flex items-center gap-1"
-          @touchstart.self="savedListOpen && $event.preventDefault()"
+          @click.self="editorSearch = ''"
+          @touchstart.self.prevent="editorSearch = ''"
         >
-          <div class="min-w-0 flex-1">
+          <button
+            v-if="showDetail"
+            type="button"
+            class="link-soft mr-auto py-1 text-sm"
+            @click="returnToInventory"
+          >
+            ← Back to garden plants
+          </button>
+          <div
+            v-else
+            class="min-w-0 flex-1"
+            @focusin="leavingSearch = false"
+            @blur.capture="leavingSearch = true"
+            @keydown.tab.capture="leavingSearch = true"
+            @keydown.esc.capture="inventorySearch = ''"
+          >
             <PlantCatalogCombobox
               v-model="selectedPlant"
-              :groups="gardenPicks.savedGroups"
+              v-model:search="inventorySearch"
+              :groups="inventory.groups"
               open-label="Open saved plant list"
               label="Saved garden plant"
-              placeholder="Search garden plants…"
-              @open-change="savedListOpen = $event"
+              placeholder="Search plants or guilds…"
+              @vue:unmounted="savedListOpen = false"
+              @open-change="
+                savedListOpen = $event;
+                leavingSearch = false;
+              "
             />
           </div>
           <button
-            v-if="savedPlant && selectedPlant"
+            v-if="savedPlant && selectedEntry"
             type="button"
             class="btn-danger p-1 rounded-lg text-xs flex items-center justify-center"
-            :class="{ 'pointer-events-none': savedListOpen }"
-            :aria-label="`Delete plant ${selectedPlant.inputLabel}`"
-            :disabled="savedListOpen || garden.plantIsUsed(savedPlant.id)"
+            :class="{ 'pointer-events-none': protectDelete }"
+            :aria-label="`Delete plant ${selectedEntry.pick.inputLabel}`"
+            :disabled="protectDelete || selectedEntry.count > 0"
             :title="
-              garden.plantIsUsed(savedPlant.id)
+              selectedEntry.count > 0
                 ? 'Remove this plant from its guilds before deleting it.'
-                : `Delete plant ${selectedPlant.inputLabel}`
+                : `Delete plant ${selectedEntry.pick.inputLabel}`
             "
-            @click="
-              garden.removePlant(savedPlant.id) && (plantInEditing = makeNewUserPlant())
-            "
+            @click="garden.removePlant(savedPlant.id)"
           >
             <UiIcon name="trash" />
           </button>
@@ -200,11 +340,12 @@
           No saved plants yet.
         </p>
         <button
+          v-if="!showDetail"
           type="button"
           class="selectable-row"
-          :class="{ 'selectable-row-active': isNew && !independent }"
-          :aria-current="isNew && !independent ? 'true' : undefined"
-          @click="plantInEditing = makeNewUserPlant()"
+          :class="{ 'selectable-row-active': showEditor && isNew && !independent }"
+          :aria-current="showEditor && isNew && !independent ? 'true' : undefined"
+          @click="openEditor({ create: 'catalog' })"
         >
           <UiIcon
             name="add"
@@ -213,22 +354,28 @@
           <span>New from catalog</span>
         </button>
         <button
+          v-if="!showDetail"
           type="button"
           class="selectable-row"
           :aria-current="isNew && independent ? 'true' : undefined"
           :class="{ 'selectable-row-active': isNew && independent }"
-          @click="
-            plantInEditing = { id: uuidV4(), speciesId: 'unknown', cultivarId: null }
-          "
+          @click="openEditor({ create: 'custom' })"
         >
           <UiIcon
             name="add"
             class="size-7"
           />New custom species
         </button>
+        <PlantGuildDetails
+          v-if="selectedEntry"
+          :entry="selectedEntry"
+        />
       </section>
 
-      <div class="flex flex-col gap-3 min-w-0">
+      <div
+        v-if="showEditor"
+        class="flex flex-col gap-3 min-w-0"
+      >
         <h2 class="text-ink-800 font-medium">
           {{ independent ? 'Custom species' : 'Catalog' }}
         </h2>
@@ -271,7 +418,10 @@
         />
       </div>
 
-      <div class="flex flex-col gap-2 max-w-md min-w-0">
+      <div
+        v-if="showEditor"
+        class="flex flex-col gap-2 max-w-md min-w-0"
+      >
         <div class="flex flex-row items-center gap-2">
           <PlantIcon
             class="w-14 h-14 shrink-0 border border-parchment-300/55 rounded-xl"

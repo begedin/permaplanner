@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.43.0
+
+- [CHANGE] The Garden plants list shows the count and guilds for each saved plant type. Counts include plants without a map position. Unused types stay in the list with a count of zero.
+- [CHANGE] Search by guild name or filter by guild and catalog status. Select a plant type to see each plant’s condition, growth phase and latest observation. Select a guild name to open that guild.
+- [CHANGE] On phones, plant details open on a separate screen. Your search and filters stay in place when you return to the list.
+
 ## 0.42.0
 
 - [CHANGE] Select catalog plants from a searchable list that groups cultivars by species.

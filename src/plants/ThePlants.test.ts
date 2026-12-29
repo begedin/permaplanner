@@ -1,9 +1,12 @@
 import '@/testing/vitestPlantCatalog';
+import { useGardenStore } from '@/garden/useGardenStore';
+import { usePlanCommandHistory } from '@/garden/usePlanCommandHistory';
 import { usePlanStateStore } from '@/garden/usePlanStateStore';
 import * as gardensApi from '@/api/gardens';
 import { useGardenSessionStore } from '@/session/useGardenSessionStore';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/vue';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { flushPromises } from '@vue/test-utils';
 import { createTestingPinia } from '@pinia/testing';
 
 import { createAuthedTestRouter } from '@/testing/authedTestSession';
@@ -25,10 +28,11 @@ const renderPlants = async () => {
   render(ThePlants, { global: { plugins: [router] } });
 };
 
-const chooseSavedPlant = async (name: string) => {
+const chooseSavedPlant = async (name: RegExp) => {
   const garden = within(screen.getByRole('region', { name: 'Garden plants' }));
   await fireEvent.click(garden.getByRole('button', { name: /Open saved plant list/ }));
   await fireEvent.mouseDown(garden.getByRole('option', { name }));
+  await flushPromises();
 };
 
 it('creates a plant from catalog defaults', async () => {
@@ -41,12 +45,32 @@ it('creates a plant from catalog defaults', async () => {
   ]);
 });
 
+it('keeps edits on the active tab and unrelated undo until the plant is reselected', async () => {
+  usePlanStateStore().state.plants = [
+    { id: 'apple', speciesId: 'apple', cultivarId: 'fuji', profile: { spreadM: 2 } },
+  ];
+  useGardenStore().createGuild();
+  await renderPlants();
+  await chooseSavedPlant(/^Fuji /);
+  const width = screen.getByLabelText('Mature width (m)');
+  await fireEvent.update(width, '5');
+  await fireEvent.click(screen.getByRole('link', { name: 'Plants' }));
+  await flushPromises();
+  expect(screen.getByLabelText('Mature width (m)')).toHaveValue(5);
+  usePlanCommandHistory().undo();
+  await flushPromises();
+  expect(width).toHaveValue(5);
+
+  await chooseSavedPlant(/^Fuji /);
+  expect(width).toHaveValue(2);
+});
+
 it('keeps function, layer, name, and icon edits through save and reopen', async () => {
   usePlanStateStore().state.plants = [
     { id: 'hibiscus', speciesId: 'hibiscus', cultivarId: 'lord_baltimore' },
   ];
   await renderPlants();
-  await chooseSavedPlant('Lord Baltimore');
+  await chooseSavedPlant(/^Lord Baltimore /);
 
   const wildfire = screen.getByRole('checkbox', { name: 'Wildfire Suppressor' });
   const root = screen.getByRole('checkbox', { name: 'Root' });
@@ -73,7 +97,8 @@ it('keeps function, layer, name, and icon edits through save and reopen', async 
     },
   ]);
   await fireEvent.click(screen.getByRole('button', { name: 'New from catalog' }));
-  await chooseSavedPlant('Lord Baltimore');
+  await flushPromises();
+  await chooseSavedPlant(/^Lord Baltimore /);
   expect(screen.getByRole('combobox', { name: 'Saved garden plant' })).toHaveValue(
     'Herb patch, Lord Baltimore',
   );
@@ -89,7 +114,16 @@ it('groups saved cultivars by species and selects the matching catalog value for
     cultivarId: 'thai',
     speciesOverride: { name: 'Patio herb' },
   };
-  usePlanStateStore().state.plants = [
+  const plan = usePlanStateStore().state;
+  plan.guilds = ['Kitchen', 'Patio'].map((name) => ({
+    id: name,
+    name,
+    path: [],
+    mulchLevel: 1,
+    plants: [gardenThing(name, thai.id)],
+  }));
+  plan.guilds[0].plants.push({ ...gardenThing('third', thai.id), placed: true });
+  plan.plants = [
     thai,
     {
       id: 'basil',
@@ -104,12 +138,14 @@ it('groups saved cultivars by species and selects the matching catalog value for
   const search = garden.getByRole('combobox', { name: 'Saved garden plant' });
   await fireEvent.update(search, 'Basil');
   const basil = within(garden.getByRole('group', { name: 'Basil (Ocimum basilicum)' }));
-  expect(basil.getAllByRole('option').map((option) => option.textContent)).toEqual([
-    'Genovese',
-    'Patio herb, Thai',
-  ]);
+  const [genovese, patio] = basil.getAllByRole('option');
+  expect(genovese).toHaveAccessibleName('Genovese 0 plants');
+  expect(patio).toHaveAccessibleName('Patio herb, Thai 3 plants · Kitchen, Patio');
+  await fireEvent.update(search, 'Basil kitchen');
+  expect(basil.getAllByRole('option')).toEqual([patio]);
   await fireEvent.update(search, 'Genovese');
-  await fireEvent.mouseDown(basil.getByRole('option', { name: 'Genovese' }));
+  await fireEvent.mouseDown(basil.getByRole('option'));
+  await flushPromises();
 
   expect(
     screen.getByRole('combobox', { name: 'Catalog species and cultivar' }),
@@ -143,10 +179,9 @@ it('distinguishes a species alias from a cultivar using the effective traits', a
     'Lord',
   );
   const garden = within(screen.getByRole('region', { name: 'Garden plants' }));
-  expect(garden.getAllByRole('option').map((option) => option.textContent)).toEqual([
-    'Hibiscus, Lord Baltimore · customized · herb',
-    'Lord Baltimore · customized · 1 m',
-  ]);
+  const [cultivar, alias] = within(garden.getByRole('listbox')).getAllByRole('option');
+  expect(cultivar).toHaveAccessibleName(/^Hibiscus, Lord Baltimore · customized · herb /);
+  expect(alias).toHaveAccessibleName(/^Lord Baltimore · customized · 1 m /);
 });
 
 it('allows edits and catalog selection for an unidentified plant', async () => {
@@ -154,7 +189,7 @@ it('allows edits and catalog selection for an unidentified plant', async () => {
   const plant = { id: 'legacy', speciesId: 'unknown', cultivarId: null };
   plan.plants = [plant];
   await renderPlants();
-  await chooseSavedPlant('Plant');
+  await chooseSavedPlant(/^Plant /);
   await fireEvent.click(screen.getByRole('checkbox', { name: 'Edible' }));
   const apply = screen.getByRole('button', { name: 'Apply changes' });
   await fireEvent.click(apply);
@@ -187,7 +222,7 @@ it('explains why a placed plant cannot be deleted and keeps the plan savable', a
   session.gardenId = 'garden';
   session.markSaved();
   await renderPlants();
-  await chooseSavedPlant('Basil');
+  await chooseSavedPlant(/^Basil /);
   const button = screen.getByRole('button', { name: 'Delete plant Basil' });
   expect(button).toBeDisabled();
   expect(button).toHaveAttribute(

@@ -10,12 +10,14 @@
     defineProps<{
       modelValue: PlantPick | null;
       groups: PlantPickGroup[];
+      search?: string;
       label?: string;
       openLabel?: string;
       placeholder?: string;
       autofocus?: boolean;
     }>(),
     {
+      search: undefined,
       label: 'Species and cultivar',
       openLabel: 'Open plant list',
       placeholder: 'Search plants…',
@@ -24,6 +26,7 @@
 
   const emit = defineEmits<{
     'update:modelValue': [value: PlantPick | null];
+    'update:search': [value: string];
     'open-change': [open: boolean];
     submit: [];
   }>();
@@ -36,9 +39,14 @@
     inputRef.value?.$el.select();
   });
 
-  const query = ref('');
+  const localQuery = ref('');
+  const updateSearch = (event: Event) => {
+    const value = (event.target as HTMLInputElement).value;
+    if (props.search === undefined) localQuery.value = value;
+    else emit('update:search', value);
+  };
   const filteredPickGroups = computed(() => {
-    const terms = query.value
+    const terms = (props.search ?? localQuery.value)
       .toLowerCase()
       .split(/[\s,()·—]+/)
       .filter(Boolean);
@@ -56,12 +64,12 @@
   watch(
     () => props.modelValue?.id,
     () => {
-      query.value = '';
+      localQuery.value = '';
     },
   );
 
   const displayPickLabel = (p: unknown): string =>
-    (p as PlantPick | null)?.inputLabel ?? '';
+    props.search || (p as PlantPick | null)?.inputLabel || '';
 </script>
 
 <template>
@@ -69,7 +77,7 @@
     :model-value="modelValue"
     by="id"
     @open-change="
-      if (!$event) query = '';
+      if (!$event) localQuery = '';
       emit('open-change', $event);
     "
     @update:model-value="emit('update:modelValue', $event)"
@@ -83,7 +91,7 @@
         class="w-full input-soft py-1 pl-2 pr-9 text-sm text-ink-800"
         :placeholder="placeholder"
         :display-value="displayPickLabel"
-        @change="query = ($event.target as HTMLInputElement).value"
+        @change="updateSearch"
         @keydown.enter="
           if (!open) {
             $event.preventDefault();
@@ -128,12 +136,18 @@
           >
             <div
               :class="[
-                'list-option',
+                'list-option wrap-anywhere',
                 active && 'list-option-active',
                 isSelected && 'list-option-selected',
               ]"
             >
-              {{ pick.rowLabel }}
+              <span>{{ pick.rowLabel }}</span>
+              <div
+                v-if="pick.summary"
+                class="text-xs font-normal text-ink-600"
+              >
+                {{ pick.summary }}
+              </div>
             </div>
           </ComboboxOption>
         </div>

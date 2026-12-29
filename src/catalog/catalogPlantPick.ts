@@ -14,6 +14,7 @@ export type PlantPick = {
   id: string;
   selection: PlantSelection;
   rowLabel: string;
+  summary?: string;
   inputLabel: string;
   searchText: string;
 };

@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue';
   import { storeToRefs } from 'pinia';
+  import { useRoute } from 'vue-router';
 
   import PlanSessionDrawer from '@/session/PlanSessionDrawer.vue';
   import UiIcon from '@/ui/uiIcons/UiIcon.vue';
@@ -9,13 +10,21 @@
   import { routeNames } from './router';
   import { useGardenSessionStore } from '@/session/useGardenSessionStore';
 
+  const route = useRoute();
   const { guildsTabTo } = useGuildSelection();
   const { calendarTabTo } = useCalendarSelection();
   const tabs = computed(
     () =>
       [
         { label: 'Guilds', icon: 'guilds', to: guildsTabTo.value },
-        { label: 'Plants', icon: 'plants', to: { name: routeNames.plants } },
+        {
+          label: 'Plants',
+          icon: 'plants',
+          to:
+            route.name === routeNames.plants
+              ? route.fullPath
+              : { name: routeNames.plants },
+        },
         { label: 'Calendar', icon: 'calendar', to: calendarTabTo.value },
       ] as const,
   );
