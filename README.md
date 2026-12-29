@@ -194,6 +194,14 @@ in the current guild, select a different plant in the guild search instead.
 Use **Restore default** beside a field to remove its override. Select
 **Apply changes** to apply the edits.
 
+To link a custom plant to the catalog, select **Use catalog entry** in the
+saved plant editor. Select a suggestion or search for a species or cultivar.
+Review the changes and the counts for all guilds. Select **Keep** beside each
+value you want to retain. The other fields use the catalog defaults.
+Select **Confirm catalog link**. Matching profiles combine. Different profiles
+stay separate. Each plant keeps its position, canopy, nursery width, condition,
+growth phase and observations. One undo restores the previous profiles.
+
 Each profile field is optional. Omit a field to use the catalog value.
 
 - `blooming` and `harvest` use inclusive `start` and `end` months from 1 to 12.

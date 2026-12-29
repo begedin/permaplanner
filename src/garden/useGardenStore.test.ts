@@ -1,4 +1,6 @@
-import { hasPlantPlacement, type Guild } from './gardenTypes';
+import { gardenThing, guildWithPlants } from '@/testing/gardenThing';
+import { previewCatalogAdoption } from '@/catalog/catalogAdoption';
+import { hasPlantPlacement, type Guild, type UserPlant } from './gardenTypes';
 import { usePlanStateStore } from './usePlanStateStore';
 import { afterEach, beforeEach, expect, expectTypeOf, it, vi } from 'vitest';
 import { useGardenStore } from './useGardenStore';
@@ -627,4 +629,67 @@ it('requires explicit placement even when legacy coordinates have positive dimen
     hasPlantPlacement({ ...bounds, placed: false }),
     hasPlantPlacement({ ...bounds, placed: true }),
   ]).toEqual([false, false, true]);
+});
+
+it('links a custom plant in one edit and combines only equivalent catalog profiles', () => {
+  const plan = usePlanStateStore();
+  const garden = useGardenStore();
+  const history = usePlanCommandHistory();
+  const target = { speciesId: 'apple', cultivarId: 'fuji' };
+  const local = {
+    id: 'local',
+    speciesId: 'unknown',
+    cultivarId: null,
+    speciesOverride: { name: 'My apple', layers: ['shrub', 'root'] },
+    profile: { harvest: null, spreadM: 2 },
+  } satisfies UserPlant;
+  const existing = {
+    ...target,
+    id: 'existing',
+    speciesOverride: { layers: ['root', 'shrub'] },
+    profile: local.profile,
+  } satisfies UserPlant;
+  const distinct = [
+    { ...existing, id: 'inherited', profile: { spreadM: 2 } },
+    { ...existing, id: 'wide', profile: { harvest: null, spreadM: 4 } },
+    { ...existing, id: 'alias', cultivarOverride: { name: 'Local Fuji' } },
+    { ...target, id: 'default' },
+  ];
+  plan.state.plants = [local, existing, ...distinct];
+  plan.state.guilds = ['North', 'South'].map((id, index) =>
+    guildWithPlants(id, [
+      {
+        ...gardenThing(id, local.id),
+        placed: index === 0,
+        x: 8,
+        y: 9,
+        matureSpreadM: 1.5 + index,
+        vigor: 4,
+        growthPhase: 'producing',
+        observations: [
+          { id: 'note-' + id, date: '2026-03-20', type: 'care', text: 'Pruned' },
+        ],
+      },
+      gardenThing('other-' + id, 'wide'),
+    ]),
+  );
+  const before = plan.capture();
+  const preview = previewCatalogAdoption(garden.plants, local, target, [
+    'layers',
+    'harvest',
+    'spreadM',
+  ]);
+  garden.adoptCatalogEntry(preview.plan);
+  expect(garden.plants).toEqual([existing, ...distinct]);
+  expect(garden.guilds).toEqual(
+    before.guilds.map(({ plants: [tree, other], ...guild }) => ({
+      ...guild,
+      plants: [{ ...tree, plantId: existing.id, nameOrCultivar: 'Fuji' }, other],
+    })),
+  );
+  const after = plan.capture();
+  history.undo();
+  expect(plan.state).toEqual(before);
+  history.redo();
+  expect(plan.state).toEqual(after);
 });

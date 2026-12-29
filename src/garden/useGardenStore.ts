@@ -20,6 +20,7 @@ import {
 import type { GrowthPhase, PlantVigor } from '@/plants/guildPlantInstanceStatus';
 import { groupPlantsForSeason } from './plantSeasonGroups';
 import { catalogKey } from '@/catalog/plantCatalog';
+import type { CatalogAdoptionPlan } from '@/catalog/catalogAdoption';
 import { confirmGuildDeletion } from '@/guilds/confirmGuildDeletion';
 import { pathBounds } from '@/map/guildPathBounds';
 import { cloneGuildPath, joinPaths, type GuildPath } from '@/map/guildPathClip';
@@ -38,12 +39,6 @@ const FALLBACK_PLANT: Plant = {
   functions: [],
   layers: [],
 };
-
-const matchesCatalogPlant = (
-  plant: Pick<UserPlant, 'speciesId' | 'cultivarId'> | undefined,
-  speciesId: string,
-  cultivarId: string | null,
-) => plant?.speciesId === speciesId && (plant.cultivarId ?? null) === cultivarId;
 
 export const useGardenStore = defineStore('garden', () => {
   const plan = usePlanStateStore();
@@ -362,14 +357,42 @@ export const useGardenStore = defineStore('garden', () => {
     return true;
   };
 
+  const adoptCatalogEntry = (adoption: CatalogAdoptionPlan) => {
+    if (adoption.unchanged) return;
+    const { linked, targetId, affectedIds } = adoption;
+    const index = plants.value.findIndex((plant) => plant.id === linked.id);
+    if (index < 0 || plantOrigin(plants.value[index]) !== 'custom') return;
+    commandHistory.runMutation(() => {
+      if (targetId === linked.id) {
+        plants.value[index] = JSON.parse(JSON.stringify(linked));
+      } else {
+        plants.value = plants.value.filter(
+          ({ id }) => id === targetId || !affectedIds.has(id),
+        );
+      }
+      // Linking identifies the same individuals. Their nursery widths still apply.
+      const label = plantDisplayLabel(resolvedPlant(targetId));
+      for (const guild of guilds.value) {
+        for (const thing of guild.plants) {
+          if (!affectedIds.has(thing.plantId)) continue;
+          thing.plantId = targetId;
+          thing.nameOrCultivar = label;
+        }
+      }
+    });
+    return targetId;
+  };
+
   const savePlant = (plant: UserPlant) => {
     commandHistory.runMutation(() => {
       const saved: UserPlant = JSON.parse(JSON.stringify(plant));
       const index = plants.value.findIndex((item) => item.id === saved.id);
       if (index < 0) plants.value.push(saved);
       else {
+        const previous = plants.value[index];
         if (
-          !matchesCatalogPlant(plants.value[index], saved.speciesId, saved.cultivarId)
+          catalogKey(previous.speciesId, previous.cultivarId) !==
+          catalogKey(saved.speciesId, saved.cultivarId)
         ) {
           for (const guild of guilds.value) {
             for (const thing of guild.plants) {
@@ -386,6 +409,7 @@ export const useGardenStore = defineStore('garden', () => {
   return {
     plants: computed(() => readonly(plants.value)),
     savePlant,
+    adoptCatalogEntry,
     plantIsUsed,
     removePlant,
     plantsById,

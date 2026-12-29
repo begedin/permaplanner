@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
+import { previewCatalogAdoption, type AdoptionField } from '@/catalog/catalogAdoption';
 import { buildGardenPicks, type PlantPick } from '@/catalog/catalogPlantPick';
 import { plantOrigin } from '@/catalog/resolvePlant';
 import { useGardenSessionStore } from '@/session/useGardenSessionStore';
-import type { GardenThing } from '@/garden/gardenTypes';
+import type { GardenThing, UserPlant } from '@/garden/gardenTypes';
 import { useGardenStore } from '@/garden/useGardenStore';
 
 type PlantGuild = {
@@ -73,6 +74,26 @@ export const usePlantInventoryStore = defineStore('plantInventory', () => {
     return inventory;
   });
 
+  const previewAdoption = (
+    draft: UserPlant,
+    target: Pick<UserPlant, 'speciesId' | 'cultivarId'>,
+    keep: AdoptionField[],
+  ) => {
+    const preview = previewCatalogAdoption(garden.plants, draft, target, keep);
+    const guildNames = new Map<string, string>();
+    let count = 0;
+    for (const id of preview.plan.affectedIds) {
+      const entry = byId.value.get(id)!;
+      count += entry.count;
+      for (const guild of entry.guilds) guildNames.set(guild.id, guild.name);
+    }
+    const otherCount = preview.plan.separateIds.reduce(
+      (total, id) => total + byId.value.get(id)!.count,
+      0,
+    );
+    return { ...preview, count, otherCount, guilds: [...guildNames.values()] };
+  };
+
   const groups = computed(() =>
     picks.value.savedGroups
       .map((group) => ({
@@ -95,5 +116,5 @@ export const usePlantInventoryStore = defineStore('plantInventory', () => {
       .filter((group) => group.picks.length),
   );
 
-  return { search, guildId, status, picks, byId, groups };
+  return { search, guildId, status, picks, byId, groups, previewAdoption };
 });

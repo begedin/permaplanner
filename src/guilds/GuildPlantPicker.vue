@@ -140,6 +140,7 @@
         :mode="editor.mode"
         :create-label="row ? 'Create and replace' : 'Create and add'"
         @save="save"
+        @adopted="emit('close')"
       >
         <template #scope>
           <p class="text-sm wrap-anywhere">

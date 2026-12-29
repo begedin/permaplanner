@@ -13,8 +13,14 @@
     type PlantOverrideFields,
     type UserPlant,
   } from '@/garden/gardenTypes';
-  import { catalogPlantDetails } from '@/catalog/plantCatalog';
-  import { plantOrigin, resolveUserPlant } from '@/catalog/resolvePlant';
+  import CatalogAdoption from './CatalogAdoption.vue';
+  import {
+    plantOrigin,
+    resolveUserPlant,
+    sameChoices,
+    traitSlot,
+    type PlantTrait,
+  } from '@/catalog/resolvePlant';
   import { usePlantInventoryStore } from './usePlantInventoryStore';
   import { PLANT_ICON_IDS } from './plantIcons/iconIds';
   import PlantCatalogCombobox from '@/catalog/PlantCatalogCombobox.vue';
@@ -25,15 +31,25 @@
 
   const draft = defineModel<UserPlant>({ required: true });
   const props = defineProps<{ mode: PlantEditorMode; createLabel?: string }>();
-  const emit = defineEmits<{ save: [] }>();
+  const emit = defineEmits<{ save: []; adopted: [id: string] }>();
+  const adopting = ref(false);
+  const form = ref<HTMLFormElement>();
   const inventory = usePlantInventoryStore();
   const entry = computed(() =>
     props.mode === 'edit' ? inventory.byId.get(draft.value.id) : undefined,
   );
+  const editingCustom = computed(() => entry.value?.origin === 'custom');
+  const localCultivar = computed(
+    () =>
+      props.mode === 'cultivar' ||
+      (editingCustom.value &&
+        !draft.value.cultivarId &&
+        !!catalogPick(draft.value.speciesId, null)),
+  );
   const requiresSpeciesName = computed(
     () =>
       props.mode === 'custom' ||
-      (entry.value?.origin === 'custom' && draft.value.speciesId === 'unknown'),
+      (editingCustom.value && draft.value.speciesId === 'unknown'),
   );
   const defaults = computed(() => {
     const { id, speciesId, cultivarId } = draft.value;
@@ -56,10 +72,11 @@
   const search = ref('');
   watch(draft, () => {
     search.value = '';
+    adopting.value = false;
   });
   const selected = computed(() => {
     const { speciesId, cultivarId } = draft.value;
-    if (props.mode === 'cultivar') {
+    if (localCultivar.value) {
       return (
         speciesGroup.picks.find((pick) => pick.selection.speciesId === speciesId) ?? null
       );
@@ -75,19 +92,15 @@
     draft.value.cultivarId = pick.cultivarId;
   };
 
-  const sameChoices = (a: string[], b: string[]) =>
-    a.every((choice) => b.includes(choice)) && b.every((choice) => a.includes(choice));
-
-  type Trait = 'functions' | 'layers' | 'iconId';
-  const hasOverride = (field: Trait) =>
+  const hasOverride = (field: PlantTrait) =>
     draft.value.speciesOverride?.[field] !== undefined ||
     draft.value.cultivarOverride?.[field] !== undefined;
-  const restoreTrait = (field: Trait) => {
+  const restoreTrait = (field: PlantTrait) => {
     setOverride('speciesOverride', field);
     setOverride('cultivarOverride', field);
   };
 
-  const setTrait = <K extends Trait>(
+  const setTrait = <K extends PlantTrait>(
     field: K,
     value: NonNullable<PlantOverrideFields[K]>,
   ) => {
@@ -98,15 +111,7 @@
         : value === inherited;
     if (same) return restoreTrait(field);
 
-    const plant = draft.value;
-    const { cultivar } = catalogPlantDetails(plant);
-    const catalogField = field === 'iconId' ? 'defaultIconId' : field;
-    const slot =
-      plant.cultivarOverride?.[field] !== undefined ||
-      (cultivar && catalogField in cultivar)
-        ? 'cultivarOverride'
-        : 'speciesOverride';
-    setOverride(slot, field, value);
+    setOverride(traitSlot(draft.value, field), field, value);
   };
 
   const nameOverride = (slot: OverrideSlot) =>
@@ -119,15 +124,15 @@
 
   const canSave = computed(() => {
     if (search.value) return false;
-    if (props.mode === 'cultivar')
-      return !!selected.value && !!customCultivarName.value.trim();
+    if (localCultivar.value) return !!selected.value && !!customCultivarName.value.trim();
     return !requiresSpeciesName.value || !!customSpeciesName.value.trim();
   });
 </script>
 <template>
   <form
+    ref="form"
     class="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[minmax(16rem,1fr)_minmax(22rem,1.4fr)]"
-    @submit.prevent="canSave && emit('save')"
+    @submit.prevent="!adopting && canSave && emit('save')"
   >
     <div class="flex flex-col gap-3 min-w-0">
       <h2 class="text-ink-800 font-medium wrap-anywhere">
@@ -141,12 +146,14 @@
         class="rounded-lg bg-sage-100 px-3 py-2 text-sm text-ink-800 wrap-anywhere"
       >
         <template v-if="entry.count">
-          Changes affect {{ entry.count }} {{ entry.count === 1 ? 'plant' : 'plants' }} in
+          {{ adopting ? 'Current profile covers' : 'Changes affect' }}
+          {{ entry.count }} {{ entry.count === 1 ? 'plant' : 'plants' }} in
           {{ entry.guilds.length }} {{ entry.guilds.length === 1 ? 'guild' : 'guilds' }}.
           <span class="block text-ink-600">{{
             entry.guilds.map((guild) => guild.name).join(', ')
           }}</span>
         </template>
+        <template v-else-if="adopting">No guild uses this profile.</template>
         <template v-else
           >Changes affect only this saved plant. No guild uses it.</template
         >
@@ -155,73 +162,95 @@
         v-else
         name="scope"
       />
-      <PlantCatalogCombobox
-        v-if="!requiresSpeciesName"
-        :model-value="selected"
-        :search="search"
-        :groups="mode === 'cultivar' ? [speciesGroup] : catalogGroups"
-        :label="mode === 'cultivar' ? 'Catalog species' : 'Catalog species and cultivar'"
-        :placeholder="mode === 'cultivar' ? 'Select a species…' : undefined"
-        @update:search="
-          search = $event;
-          if (mode === 'cultivar') draft.speciesId = 'unknown';
-        "
-        @update:model-value="selectPlant"
-      />
-      <div class="grid gap-1">
-        <label class="flex flex-col gap-1">
-          <span class="text-ink-800">{{
-            requiresSpeciesName ? 'Species name' : 'Custom species name (optional)'
-          }}</span>
-          <input
-            v-model.trim="customSpeciesName"
-            class="p-1 input-soft text-ink-800"
-            :placeholder="
-              requiresSpeciesName ? 'Enter a name' : 'Uses catalog name if empty'
-            "
-            :required="requiresSpeciesName"
-          />
-        </label>
-        <RestoreDefault
-          v-if="selected && customSpeciesName"
-          field="species name"
-          class="justify-self-start"
-          @click="customSpeciesName = ''"
+      <template v-if="!adopting">
+        <button
+          v-if="editingCustom"
+          type="button"
+          class="btn-soft px-3 py-2 text-sm"
+          @click="form?.reportValidity() && (adopting = true)"
+        >
+          Use catalog entry
+        </button>
+        <PlantCatalogCombobox
+          v-if="localCultivar || (!editingCustom && mode !== 'custom')"
+          :model-value="selected"
+          :search="search"
+          :groups="localCultivar ? [speciesGroup] : catalogGroups"
+          :label="localCultivar ? 'Catalog species' : 'Catalog species and cultivar'"
+          :placeholder="localCultivar ? 'Select a species…' : undefined"
+          @update:search="
+            search = $event;
+            if (mode === 'cultivar') draft.speciesId = 'unknown';
+          "
+          @update:model-value="selectPlant"
         />
-      </div>
-      <div class="grid gap-1">
-        <label class="flex flex-col gap-1">
-          <span class="text-ink-800">{{
-            mode === 'cultivar' ? 'Cultivar name' : 'Custom cultivar label (optional)'
-          }}</span>
-          <input
-            v-model.trim="customCultivarName"
-            class="p-1 input-soft text-ink-800"
-            :required="mode === 'cultivar'"
-            :placeholder="
-              mode === 'cultivar'
-                ? 'Enter a name'
-                : defaults.cultivar
-                  ? 'Uses catalog cultivar if empty'
-                  : 'Optional'
-            "
+        <div class="grid gap-1">
+          <label class="flex flex-col gap-1">
+            <span class="text-ink-800">{{
+              requiresSpeciesName ? 'Species name' : 'Custom species name (optional)'
+            }}</span>
+            <input
+              v-model.trim="customSpeciesName"
+              class="p-1 input-soft text-ink-800"
+              :placeholder="
+                requiresSpeciesName ? 'Enter a name' : 'Uses catalog name if empty'
+              "
+              :required="requiresSpeciesName"
+            />
+          </label>
+          <RestoreDefault
+            v-if="selected && customSpeciesName"
+            field="species name"
+            class="justify-self-start"
+            @click="customSpeciesName = ''"
           />
-        </label>
-        <RestoreDefault
-          v-if="defaults.cultivar && customCultivarName"
-          field="cultivar name"
-          class="justify-self-start"
-          @click="customCultivarName = ''"
+        </div>
+        <div class="grid gap-1">
+          <label class="flex flex-col gap-1">
+            <span class="text-ink-800">{{
+              localCultivar ? 'Cultivar name' : 'Custom cultivar label (optional)'
+            }}</span>
+            <input
+              v-model.trim="customCultivarName"
+              class="p-1 input-soft text-ink-800"
+              :required="localCultivar"
+              :placeholder="
+                localCultivar
+                  ? 'Enter a name'
+                  : defaults.cultivar
+                    ? 'Uses catalog cultivar if empty'
+                    : 'Optional'
+              "
+            />
+          </label>
+          <RestoreDefault
+            v-if="defaults.cultivar && customCultivarName"
+            field="cultivar name"
+            class="justify-self-start"
+            @click="customCultivarName = ''"
+          />
+        </div>
+        <PlantProfileFields
+          :key="draft.id"
+          v-model="draft.profile"
+          :defaults="defaults"
         />
-      </div>
-      <PlantProfileFields
-        :key="draft.id"
-        v-model="draft.profile"
-        :defaults="defaults"
-      />
+      </template>
     </div>
 
-    <div class="flex flex-col gap-2 max-w-md min-w-0">
+    <CatalogAdoption
+      v-if="adopting && entry"
+      :draft="draft"
+      @cancel="adopting = false"
+      @adopted="
+        adopting = false;
+        emit('adopted', $event);
+      "
+    />
+    <div
+      v-else
+      class="flex flex-col gap-2 max-w-md min-w-0"
+    >
       <div class="flex flex-row items-center gap-2">
         <PlantIcon
           class="w-14 h-14 shrink-0 border border-parchment-300/55 rounded-xl"
@@ -291,6 +320,7 @@
       </PlantTraitChoices>
     </div>
     <div
+      v-if="!adopting"
       class="flex gap-2 lg:col-start-2 max-w-md"
       :class="{
         'sticky bottom-0 bg-parchment-50 py-3 border-t border-parchment-300':

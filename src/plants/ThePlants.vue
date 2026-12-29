@@ -75,10 +75,16 @@
     else router.replace({ query: {} });
   };
 
+  let mergedInto: string | undefined;
   watch(
     [() => route.query.plant, savedPlant],
     ([id, plant], [, previousPlant]) => {
       if (!id || plant) return;
+      if (mergedInto) {
+        router.replace({ query: { plant: mergedInto } });
+        mergedInto = undefined;
+        return;
+      }
       // Going back on a stale history entry would trap Forward on that entry.
       if (previousPlant?.id === id) returnToInventory();
       else router.replace({ query: {} });
@@ -260,6 +266,7 @@
         class="lg:col-span-2"
         :mode="editorMode"
         @save="savePlant"
+        @adopted="mergedInto = $event === draft.id ? undefined : $event"
       />
     </div>
   </div>

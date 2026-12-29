@@ -11,7 +11,7 @@ import { flushPromises } from '@vue/test-utils';
 import { createTestingPinia } from '@pinia/testing';
 
 import { createAuthedTestRouter } from '@/testing/authedTestSession';
-import { gardenThing } from '@/testing/gardenThing';
+import { gardenThing, guildWithPlants } from '@/testing/gardenThing';
 import ThePlants from './ThePlants.vue';
 import { setActivePinia } from 'pinia';
 import { PLANT_ICON_IDS } from './plantIcons/iconIds';
@@ -326,4 +326,98 @@ it('explains why a placed plant cannot be deleted and keeps the plan savable', a
   expect(saved.plants).toEqual([plant]);
   expect(saved.guilds).toMatchObject([{ plants: [{ plantId: plant.id }] }]);
   expect(session.status).toBe('saved');
+});
+
+it('previews catalog defaults and keeps selected values only after confirmation', async () => {
+  const plan = usePlanStateStore().state;
+  const local = {
+    id: 'local',
+    speciesId: 'unknown',
+    cultivarId: null,
+    speciesOverride: { name: 'Hibiscuss', layers: ['shrub'], iconId: 'tree' },
+    profile: { blooming: null, spreadM: 0.75, maturityYears: 4 },
+  } satisfies UserPlant;
+  plan.plants = [local];
+  plan.guilds = [
+    guildWithPlants('Bed', [{ ...gardenThing('one', local.id), matureSpreadM: 1 }]),
+  ];
+  await renderPlants();
+  await chooseSavedPlant(/^Hibiscuss /);
+  await fireEvent.click(screen.getByRole('button', { name: 'Use catalog entry' }));
+  await fireEvent.click(screen.getByRole('button', { name: /Hibiscus \(default\)/ }));
+  expect(screen.getByText('Jul–Sep')).toBeVisible();
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Keep icon' }));
+  await fireEvent.update(
+    screen.getByRole('combobox', { name: 'Search catalog' }),
+    'Baltimore',
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Confirm catalog link' }),
+  ).not.toBeInTheDocument();
+  await fireEvent.mouseDown(screen.getByRole('option', { name: /Lord Baltimore/ }));
+  expect(screen.getByRole('checkbox', { name: 'Keep icon' })).not.toBeChecked();
+  expect(screen.getByText('0.75 · Same as catalog')).toBeVisible();
+  for (const field of ['species name', 'guild layers', 'bloom', 'mature width (m)']) {
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Keep ' + field }));
+  }
+  expect(plan.plants).toEqual([local]);
+  await fireEvent.click(screen.getByRole('button', { name: 'Confirm catalog link' }));
+  expect(plan.plants).toEqual([
+    {
+      id: local.id,
+      speciesId: 'hibiscus',
+      cultivarId: 'lord_baltimore',
+      speciesOverride: { name: 'Hibiscuss' },
+      cultivarOverride: { layers: ['shrub'] },
+      profile: { blooming: null, spreadM: 0.75 },
+    },
+  ]);
+  expect(plan.guilds[0].plants).toMatchObject([{ matureSpreadM: 1 }]);
+});
+
+it('previews matching imported profiles and keeps nursery widths after a rename', async () => {
+  const plan = usePlanStateStore().state;
+  // The garden API accepts either an omitted cultivar ID or an explicit null.
+  const first = JSON.parse('{"id":"first","speciesId":"basil"}');
+  plan.plants = [
+    {
+      id: 'local',
+      speciesId: 'missing',
+      cultivarId: null,
+      speciesOverride: { name: 'Local herb' },
+    },
+    first,
+    { id: 'second', speciesId: 'basil', cultivarId: null },
+  ];
+  plan.guilds = ['first', 'second'].map((id, index) =>
+    guildWithPlants(id, [{ ...gardenThing(id, id), matureSpreadM: 0.5 + index }]),
+  );
+  await renderPlants();
+  await chooseSavedPlant(/^Local herb /);
+  expect(screen.getByRole('button', { name: 'Apply changes' })).toBeEnabled();
+  await fireEvent.click(screen.getByRole('button', { name: 'Use catalog entry' }));
+  await fireEvent.update(
+    screen.getByRole('combobox', { name: 'Search catalog' }),
+    'basil',
+  );
+  await fireEvent.mouseDown(screen.getByRole('option', { name: 'Default' }));
+  expect(
+    screen.queryByText(/Changes affect only this saved plant/),
+  ).not.toBeInTheDocument();
+  expect(screen.getByText(/Combine 3 saved profiles into one/)).toHaveTextContent(
+    'Combined total of 2 plants in 2 guilds. first, second',
+  );
+  await fireEvent.click(screen.getByRole('button', { name: 'Confirm catalog link' }));
+  await flushPromises();
+  expect(plan.plants).toEqual([first]);
+  await fireEvent.update(
+    screen.getByLabelText('Custom species name (optional)'),
+    'Kitchen basil',
+  );
+  await fireEvent.click(screen.getByRole('button', { name: 'Apply changes' }));
+  expect(plan.plants).toEqual([{ ...first, speciesOverride: { name: 'Kitchen basil' } }]);
+  expect(plan.guilds).toMatchObject([
+    { plants: [{ plantId: 'first', matureSpreadM: 0.5 }] },
+    { plants: [{ plantId: 'first', matureSpreadM: 1.5 }] },
+  ]);
 });

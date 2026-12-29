@@ -2,11 +2,6 @@
 
 ## Plants inventory and custom plants
 
-### Phase 4. Catalog adoption
-
-- [ ] Offer **Use catalog entry** for a custom plant. Suggest possible matches and allow manual search. Preview changes and the number of individuals and guilds affected. Use catalog defaults unless the grower selects values to keep. Require confirmation.
-- [ ] Apply the link across the garden in one undoable edit. Preserve individual IDs, guilds, positions, canopy sizes, nursery widths, condition, growth phase and observations. If the garden already uses the same catalog entry, preview the combined count. Combine only equivalent entries and keep distinct customizations separate.
-
 ### Phase 5. Integration checks
 
 - [ ] Verify a missing species and a missing cultivar on desktop and phone. Use each in two guilds, link it to a catalog entry, undo and redo, save and reload, then export and import. Check labels, counts, Calendar, Future view, connected apps and observation history. Include an existing garden with customized plants.

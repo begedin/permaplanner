@@ -45,6 +45,23 @@ export const plantOrigin = (plant: DeepReadonly<UserPlant>) => {
   return hasTraits || hasProfile ? 'customized' : 'catalog';
 };
 
+export type PlantTrait = 'functions' | 'layers' | 'iconId';
+
+export const traitSlot = (plant: UserPlant, field: PlantTrait) => {
+  if (plant.cultivarOverride?.[field] !== undefined) return 'cultivarOverride';
+  const { cultivar } = catalogPlantDetails(plant);
+  const catalogField = field === 'iconId' ? 'defaultIconId' : field;
+  return cultivar && catalogField in cultivar ? 'cultivarOverride' : 'speciesOverride';
+};
+
+export const sameChoices = (a?: readonly string[], b?: readonly string[]) => {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.every((choice) => b.includes(choice)) && b.every((choice) => a.includes(choice))
+  );
+};
+
 export const resolveUserPlant = (
   user: DeepReadonly<UserPlant>,
   catalog: PlantCatalogFile = plantCatalog,

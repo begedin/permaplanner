@@ -1,4 +1,12 @@
-import type { GardenThing } from '@/garden/gardenTypes';
+import type { GardenThing, Guild } from '@/garden/gardenTypes';
+
+export const guildWithPlants = (id: string, plants: GardenThing[]): Guild => ({
+  id,
+  name: id,
+  path: [],
+  mulchLevel: 1,
+  plants,
+});
 
 export const gardenThing = (id: string, plantId: string): GardenThing => ({
   id,

@@ -88,7 +88,9 @@ test('opens a saved cultivar from its species group', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('creates a custom species on a phone and reuses it in a guild', async ({ page }) => {
+test('creates a custom species on a phone and links it from a saved guild', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await createNewPlanThroughGate(page);
   const errors = collectBrowserErrors(page);
@@ -125,6 +127,30 @@ test('creates a custom species on a phone and reuses it in a guild', async ({ pa
   await page.getByRole('option', { name: 'Winter shrub' }).click();
   await expect(width).toHaveValue('0.0005');
   await expect(maturity).toHaveValue('1.05');
+
+  await page.getByRole('link', { name: 'New guild' }).tap();
+  await page.getByRole('button', { name: 'Edit plant in bed' }).tap();
+  await page.getByRole('button', { name: /Edit saved plant/ }).tap();
+  const dialog = page.getByRole('dialog');
+  const useCatalog = dialog.getByRole('button', { name: 'Use catalog entry' });
+  await useCatalog.tap();
+  const search = dialog.getByRole('combobox', { name: 'Search catalog' });
+  await search.fill('Fuji');
+  await dialog.getByRole('option', { name: 'Fuji' }).tap();
+  await dialog.getByRole('button', { name: 'Cancel' }).tap();
+  await expect(dialog.getByLabel('Species name', { exact: true })).toHaveValue(
+    'Winter shrub',
+  );
+  await useCatalog.tap();
+  await search.fill('Genovese');
+  await dialog.getByRole('option', { name: 'Genovese' }).tap();
+  await dialog.getByRole('checkbox', { name: 'Keep bloom' }).tap();
+  const confirm = dialog.getByRole('button', { name: 'Confirm catalog link' });
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await confirm.tap();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: /Expand .*Genovese/ })).toBeVisible();
+  await expect(page.getByText('Bloom Dec–Feb')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -363,12 +389,73 @@ for (const width of [1280, 390]) {
       await expect(
         page.getByText('Changes affect 1 plant in 1 guild. Orchard'),
       ).toBeVisible();
-      await expect(page.getByLabel('Custom cultivar label (optional)')).toHaveValue(
+      await expect(page.getByLabel('Cultivar name', { exact: true })).toHaveValue(
         'Summer gold',
       );
       await expect(
         page.getByRole('button', { name: 'Restore default cultivar name' }),
       ).toHaveCount(0);
+      await page.getByRole('button', { name: 'Use catalog entry' }).tap();
+      await page.getByRole('button', { name: /Apple \(default\)/ }).tap();
+      const keep = page.getByRole('checkbox', { name: 'Keep cultivar name' });
+      const confirm = page.getByRole('button', { name: 'Confirm catalog link' });
+      await keep.check();
+      await expect(confirm).toBeDisabled();
+      await expect(
+        page.getByText('These choices match the saved profile.'),
+      ).toBeVisible();
+      await keep.uncheck();
+      await expect(confirm).toBeEnabled();
+    },
+  );
+
+  layoutTest(
+    `links an imported cultivar with an obsolete ID at ${width}px`,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const local = createLayoutPlant(
+        {
+          id: 'local',
+          speciesId: 'apple',
+          cultivarId: 'retired',
+          cultivarOverride: { name: 'Granny Smth' },
+          profile: { spreadM: 2 },
+        },
+        'Granny Smth',
+        { x: 25, y: 25, diameter: 10 },
+      );
+      await importLayoutGarden(page, [local, createGrannySmiths()]);
+      await page.goto('/guilds/unmapped');
+      await addPlantToGuild(page, 'Granny Smth', 'Apple (Malus domestica), Granny Smth');
+      await openNavTab(page, 'Plants');
+      await page.getByRole('combobox', { name: 'Saved garden plant' }).fill('Smth');
+      await page.getByRole('option', { name: /Granny Smth 2 plants/ }).click();
+      await expect(
+        page.getByRole('combobox', { name: 'Catalog species and cultivar' }),
+      ).toHaveCount(0);
+      await page.getByRole('button', { name: 'Use catalog entry' }).tap();
+      await expect(
+        page.getByText(
+          'Current profile covers 2 plants in 2 guilds. Orchard, Unmapped guild',
+        ),
+      ).toBeVisible();
+      await page.getByRole('button', { name: /Granny Smith/ }).tap();
+      const combined = page.getByText('Combined total of 4 plants in 2 guilds.');
+      await expect(combined).toBeVisible();
+      const keep = page.getByRole('checkbox', { name: 'Keep mature width (m)' });
+      await keep.check();
+      await expect(combined).toBeHidden();
+      await expect(
+        page.getByText(/2 plants in other profiles stay separate/),
+      ).toBeVisible();
+      await keep.uncheck();
+      await expect(combined).toBeVisible();
+      await page.getByRole('button', { name: 'Confirm catalog link' }).tap();
+      await expect(page.getByText('4 plants · catalog')).toBeVisible();
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect(page.getByText('2 plants · catalog')).toBeVisible();
+      await page.keyboard.press('ControlOrMeta+Shift+z');
+      await expect(page.getByText('4 plants · catalog')).toBeVisible();
     },
   );
 }

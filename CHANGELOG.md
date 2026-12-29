@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.45.0
+
+- [CHANGE] Link a custom species or cultivar to the catalog from Plants or Guilds. Preview the changes, choose which values to keep and confirm the link for all guilds. One undo reverses the link.
+- [CHANGE] See the combined plant count before you merge matching profiles. Profiles with different customizations stay separate.
+- [FIX] Renaming an imported plant now preserves nursery widths when the garden file omits the cultivar ID.
+
 ## 0.44.0
 
 - [CHANGE] Create a missing species or cultivar from a guild search. Plants and Guilds use the same editor.

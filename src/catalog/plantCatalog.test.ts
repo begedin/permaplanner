@@ -10,9 +10,23 @@ import {
   resolveGuildCalendarPeriod,
 } from './plantCatalog';
 import { resolveUserPlant } from './resolvePlant';
+import { suggestedCatalogPicks } from './catalogPlantPick';
 
 const plant = (speciesId: string, cultivarId: string | null = null) =>
   resolveUserPlant({ id: speciesId, speciesId, cultivarId });
+
+it.each([
+  ['lemon', null, { ...plant('unknown'), name: 'lemon' }],
+  ['basil', 'lemon', { ...plant('basil'), cultivar: 'Lemon' }],
+  [
+    'white_willow',
+    'common',
+    { ...plant('unknown'), name: 'White willow', cultivar: 'Common' },
+  ],
+])('ranks %s first when names overlap', (speciesId, cultivarId, local) => {
+  const [first] = suggestedCatalogPicks(local);
+  expect(first.selection).toMatchObject({ speciesId, cultivarId });
+});
 
 it('exposes twelve two-letter month labels', () => {
   expect(CATALOG_MONTH_LABELS_2).toHaveLength(12);

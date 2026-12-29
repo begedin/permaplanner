@@ -1,3 +1,4 @@
+import Fuse from 'fuse.js';
 import type { DeepReadonly } from 'vue';
 import type { Plant, PlantSelection, UserPlant } from '@/garden/gardenTypes';
 import { catalogKey, formatMonthPeriod, plantCatalog } from './plantCatalog';
@@ -41,6 +42,7 @@ export const catalogGroups = plantCatalog.species
         : 'Default';
       return {
         id: catalogKey(id, cultivarId),
+        matchName: (cultivar?.name ?? name).toLowerCase(),
         selection: { kind: 'catalog' as const, speciesId: id, cultivarId },
         rowLabel,
         inputLabel: cultivar ? `${label} — ${rowLabel}` : defaultLabel,
@@ -69,6 +71,29 @@ const catalogPicksById = new Map(
 
 export const catalogPick = (speciesId: string, cultivarId: string | null) =>
   catalogPicksById.get(catalogKey(speciesId, cultivarId));
+
+export const suggestedCatalogPicks = ({ speciesId, name, cultivar }: Plant) => {
+  let species = catalogGroups.find((group) => group.id === speciesId);
+  if (!species && cultivar) {
+    const speciesName = name.trim().toLowerCase();
+    species = catalogGroups.find(({ picks }) => picks[0].matchName === speciesName);
+  }
+  const options = species ? species.picks.slice(1) : [...catalogPicksById.values()];
+  const query = (cultivar || name).trim().toLowerCase();
+  const exact = options.filter((pick) => pick.matchName === query);
+  // Lemon is both a species and a basil cultivar.
+  const preferred = exact.filter((pick) => !!pick.selection.cultivarId === !!cultivar);
+  const matches = new Fuse(options, {
+    keys: ['rowLabel', 'searchText'],
+    ignoreLocation: true,
+    threshold: 0.3,
+  }).search(query, { limit: 3 });
+  const picks = [
+    ...new Set([...preferred, ...exact, ...matches.map(({ item }) => item)]),
+  ].slice(0, 3);
+  if (species) picks.push(species.picks[0]);
+  return picks;
+};
 
 const profileLabel = (record: DeepReadonly<UserPlant>, plant: Plant) => {
   const { blooming, harvest, spreadM, maturityYears } = record.profile ?? {};
