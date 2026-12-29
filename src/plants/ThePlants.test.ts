@@ -1,30 +1,18 @@
+import '@/testing/vitestPlantCatalog';
 import { usePlanStateStore } from '@/garden/usePlanStateStore';
 import * as gardensApi from '@/api/gardens';
 import { useGardenSessionStore } from '@/session/useGardenSessionStore';
-import {
-  render,
-  screen,
-  fireEvent,
-  cleanup,
-  within,
-  waitFor,
-} from '@testing-library/vue';
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/vue';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createTestingPinia } from '@pinia/testing';
 
 import { createAuthedTestRouter } from '@/testing/authedTestSession';
+import { gardenThing } from '@/testing/gardenThing';
 import ThePlants from './ThePlants.vue';
 import { setActivePinia } from 'pinia';
 import { PLANT_ICON_IDS } from './plantIcons/iconIds';
 
 vi.mock('@/api/gardens');
-vi.mock(import('@/data/plantCatalog.json'), async (importOriginal) => {
-  const catalog = await importOriginal();
-  const species = catalog.default.species.filter(({ id }) =>
-    ['unknown', 'basil', 'hibiscus'].includes(id),
-  );
-  return { ...catalog, species, default: { species } };
-});
 
 beforeEach(() => {
   setActivePinia(createTestingPinia({ createSpy: vi.fn, stubActions: false }));
@@ -37,13 +25,19 @@ const renderPlants = async () => {
   render(ThePlants, { global: { plugins: [router] } });
 };
 
+const chooseSavedPlant = async (name: string) => {
+  const garden = within(screen.getByRole('region', { name: 'Garden plants' }));
+  await fireEvent.click(garden.getByRole('button', { name: /Open saved plant list/ }));
+  await fireEvent.mouseDown(garden.getByRole('option', { name }));
+};
+
 it('creates a plant from catalog defaults', async () => {
   await renderPlants();
 
   expect(screen.getByRole('checkbox', { name: 'Edible' })).toBeChecked();
   await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
   expect(usePlanStateStore().state.plants).toEqual([
-    { id: expect.any(String), speciesId: 'basil', cultivarId: null },
+    { id: expect.any(String), speciesId: 'apple', cultivarId: null },
   ]);
 });
 
@@ -52,7 +46,7 @@ it('keeps function, layer, name, and icon edits through save and reopen', async 
     { id: 'hibiscus', speciesId: 'hibiscus', cultivarId: 'lord_baltimore' },
   ];
   await renderPlants();
-  await fireEvent.click(screen.getByRole('button', { name: 'Hibiscus' }));
+  await chooseSavedPlant('Lord Baltimore');
 
   const wildfire = screen.getByRole('checkbox', { name: 'Wildfire Suppressor' });
   const root = screen.getByRole('checkbox', { name: 'Root' });
@@ -68,95 +62,146 @@ it('keeps function, layer, name, and icon edits through save and reopen', async 
     picker.getAllByRole('button').map((button) => button.getAttribute('aria-label')),
   ).toEqual(PLANT_ICON_IDS);
 
-  await fireEvent.click(picker.getByRole('button', { name: 'bouquet' }));
-  expect(picker.getByRole('button', { name: 'bouquet' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  const bouquet = picker.getByRole('button', { name: 'bouquet' });
+  await fireEvent.click(bouquet);
+  expect(bouquet).toHaveAttribute('aria-pressed', 'true');
+  await fireEvent.click(screen.getByRole('button', { name: 'Apply changes' }));
   expect(usePlanStateStore().state.plants).toMatchObject([
     {
       speciesOverride: { iconId: 'bouquet' },
       cultivarOverride: { layers: ['herb', 'root'] },
     },
   ]);
-  await fireEvent.click(screen.getByRole('button', { name: 'New' }));
-  await fireEvent.click(screen.getByRole('button', { name: 'Herb patch' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'New from catalog' }));
+  await chooseSavedPlant('Lord Baltimore');
+  expect(screen.getByRole('combobox', { name: 'Saved garden plant' })).toHaveValue(
+    'Herb patch, Lord Baltimore',
+  );
   expect(wildfire).toBeChecked();
   expect(root).toBeChecked();
   expect(screen.getByRole('button', { name: 'bouquet', pressed: true })).toBeVisible();
 });
 
-it('focuses and selects the current catalog value when editing an existing plant', async () => {
+it('groups saved cultivars by species and selects the matching catalog value for editing', async () => {
+  const thai = {
+    id: 'thai',
+    speciesId: 'basil',
+    cultivarId: 'thai',
+    speciesOverride: { name: 'Patio herb' },
+  };
   usePlanStateStore().state.plants = [
-    { id: 'basil', speciesId: 'basil', cultivarId: 'genovese' },
+    thai,
+    {
+      id: 'basil',
+      speciesId: 'basil',
+      cultivarId: 'genovese',
+      cultivarOverride: { name: ' ' },
+    },
   ];
   await renderPlants();
 
-  await fireEvent.click(screen.getByRole('button', { name: 'Basil' }));
+  const garden = within(screen.getByRole('region', { name: 'Garden plants' }));
+  const search = garden.getByRole('combobox', { name: 'Saved garden plant' });
+  await fireEvent.update(search, 'Basil');
+  const basil = within(garden.getByRole('group', { name: 'Basil (Ocimum basilicum)' }));
+  expect(basil.getAllByRole('option').map((option) => option.textContent)).toEqual([
+    'Genovese',
+    'Patio herb, Thai',
+  ]);
+  await fireEvent.update(search, 'Genovese');
+  await fireEvent.mouseDown(basil.getByRole('option', { name: 'Genovese' }));
 
-  const input = screen.getByRole('combobox', {
-    name: 'Catalog species and cultivar',
-  }) as HTMLInputElement;
-  await waitFor(() => {
-    expect(input).toHaveFocus();
-    expect(input.value).toContain('Genovese');
-    expect(input).toMatchObject({ selectionStart: 0, selectionEnd: input.value.length });
-  });
+  expect(
+    screen.getByRole('combobox', { name: 'Catalog species and cultivar' }),
+  ).toHaveDisplayValue(/Genovese/);
 
-  await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  expect(usePlanStateStore().state.plants).toMatchObject([
-    { id: 'basil', speciesId: 'basil', cultivarId: 'genovese' },
+  await fireEvent.click(
+    screen.getByRole('button', { name: 'Delete plant Basil, Genovese' }),
+  );
+  expect(usePlanStateStore().state.plants).toEqual([thai]);
+});
+
+it('distinguishes a species alias from a cultivar using the effective traits', async () => {
+  usePlanStateStore().state.plants = [
+    {
+      id: 'alias',
+      speciesId: 'hibiscus',
+      cultivarId: null,
+      speciesOverride: { name: 'Lord Baltimore' },
+      profile: { spreadM: 1 },
+    },
+    {
+      id: 'cultivar',
+      speciesId: 'hibiscus',
+      cultivarId: 'lord_baltimore',
+      speciesOverride: { layers: ['shrub'] },
+    },
+  ];
+  await renderPlants();
+  await fireEvent.update(
+    screen.getByRole('combobox', { name: 'Saved garden plant' }),
+    'Lord',
+  );
+  const garden = within(screen.getByRole('region', { name: 'Garden plants' }));
+  expect(garden.getAllByRole('option').map((option) => option.textContent)).toEqual([
+    'Hibiscus, Lord Baltimore · customized · herb',
+    'Lord Baltimore · customized · 1 m',
+  ]);
+});
+
+it('allows edits and catalog selection for an unidentified plant', async () => {
+  const plan = usePlanStateStore().state;
+  const plant = { id: 'legacy', speciesId: 'unknown', cultivarId: null };
+  plan.plants = [plant];
+  await renderPlants();
+  await chooseSavedPlant('Plant');
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Edible' }));
+  const apply = screen.getByRole('button', { name: 'Apply changes' });
+  await fireEvent.click(apply);
+  expect(plan.plants).toEqual([{ ...plant, speciesOverride: { functions: ['edible'] } }]);
+  await fireEvent.update(
+    screen.getByRole('combobox', { name: 'Catalog species and cultivar' }),
+    'Genovese',
+  );
+  await fireEvent.mouseDown(screen.getByRole('option', { name: 'Genovese' }));
+  await fireEvent.click(apply);
+  expect(plan.plants).toMatchObject([
+    { id: plant.id, speciesId: 'basil', cultivarId: 'genovese' },
   ]);
 });
 
 it('explains why a placed plant cannot be deleted and keeps the plan savable', async () => {
   const plant = { id: 'basil', speciesId: 'basil', cultivarId: null };
-  usePlanStateStore().state.plants = [plant];
-  usePlanStateStore().state.guilds = [
+  const plan = usePlanStateStore().state;
+  plan.plants = [plant];
+  plan.guilds = [
     {
       id: 'bed',
       name: 'Bed',
       path: [],
       mulchLevel: 1,
-      plants: [
-        {
-          id: 'instance',
-          plantId: plant.id,
-          nameOrCultivar: 'Basil',
-          x: 0,
-          y: 0,
-          width: 16,
-          height: 16,
-        },
-      ],
+      plants: [{ ...gardenThing('instance', plant.id), nameOrCultivar: 'Basil' }],
     },
   ];
-  useGardenSessionStore().gardenId = 'garden';
   const session = useGardenSessionStore();
+  session.gardenId = 'garden';
   session.markSaved();
   await renderPlants();
-  const button = screen.getByRole('button', { name: 'Delete plant' });
+  await chooseSavedPlant('Basil');
+  const button = screen.getByRole('button', { name: 'Delete plant Basil' });
   expect(button).toBeDisabled();
   expect(button).toHaveAttribute(
     'title',
     'Remove this plant from its guilds before deleting it.',
   );
   await fireEvent.click(button);
-  usePlanStateStore().state.backgroundOpacity = 0.7;
+  plan.backgroundOpacity = 0.7;
   vi.mocked(gardensApi.updateGarden).mockResolvedValue(1);
   vi.mocked(gardensApi.listGardens).mockResolvedValue([]);
   await session.save();
-  expect(gardensApi.updateGarden).toHaveBeenCalledWith(
-    'garden',
-    expect.objectContaining({
-      plants: [plant],
-      guilds: [
-        expect.objectContaining({
-          plants: [expect.objectContaining({ plantId: plant.id })],
-        }),
-      ],
-    }),
-  );
+  const [[id, saved]] = vi.mocked(gardensApi.updateGarden).mock.calls;
+  expect(id).toBe('garden');
+  expect(saved.plants).toEqual([plant]);
+  expect(saved.guilds).toMatchObject([{ plants: [{ plantId: plant.id }] }]);
   expect(session.status).toBe('saved');
 });

@@ -97,46 +97,37 @@ export type PlantCatalogFile = {
 
 export const plantCatalog = rawCatalog as PlantCatalogFile;
 
-export const getSpecies = (id: string): CatalogSpecies | undefined =>
-  plantCatalog.species.find((s) => s.id === id);
+export const catalogKey = (speciesId: string, cultivarId: string | null) =>
+  `${speciesId}::${cultivarId ?? ''}`;
+
+export const getSpecies = (
+  id: string,
+  catalog = plantCatalog,
+): CatalogSpecies | undefined => catalog.species.find((s) => s.id === id);
 
 export const getCultivar = (
   species: CatalogSpecies,
   cultivarId: string,
 ): CatalogCultivar | undefined => species.cultivars.find((c) => c.id === cultivarId);
 
-type PhenologyPeriodKey = 'blooming' | 'harvest';
-
-const resolvePeriodFromSpeciesAndCultivar = (
-  species: CatalogSpecies,
-  cultivar: CatalogCultivar | undefined,
-  key: PhenologyPeriodKey,
-): CatalogMonthPeriod | undefined => {
-  if (cultivar !== undefined && Object.prototype.hasOwnProperty.call(cultivar, key)) {
-    const v = cultivar[key];
-    return v === null ? undefined : v;
-  }
-  return species[key];
+export const catalogPlantDetails = (
+  plant: { speciesId: string; cultivarId: string | null },
+  catalog = plantCatalog,
+) => {
+  const species = getSpecies(plant.speciesId, catalog) ?? catalog.species[0];
+  const cultivar = plant.cultivarId ? getCultivar(species, plant.cultivarId) : undefined;
+  return { species, cultivar, growth: cultivar?.growth ?? species.growth };
 };
 
 export const mergeSpeciesCultivarPhenology = (
   species: CatalogSpecies,
   cultivar: CatalogCultivar | undefined,
-): CatalogPhenology => ({
-  blooming: resolvePeriodFromSpeciesAndCultivar(species, cultivar, 'blooming'),
-  harvest: resolvePeriodFromSpeciesAndCultivar(species, cultivar, 'harvest'),
-});
-
-export const resolvePhenology = (
-  speciesId: string,
-  cultivarId: string | null,
 ): CatalogPhenology => {
-  const species = getSpecies(speciesId);
-  if (!species) {
-    return {};
-  }
-  const cultivar = cultivarId ? getCultivar(species, cultivarId) : undefined;
-  return mergeSpeciesCultivarPhenology(species, cultivar);
+  const period = (key: 'blooming' | 'harvest') =>
+    cultivar && Object.hasOwn(cultivar, key)
+      ? (cultivar[key] ?? undefined)
+      : species[key];
+  return { blooming: period('blooming'), harvest: period('harvest') };
 };
 
 export const formatPhenologySummary = (ph: CatalogPhenology): string | null => {
@@ -149,11 +140,6 @@ export const formatPhenologySummary = (ph: CatalogPhenology): string | null => {
   }
   return parts.length > 0 ? parts.join(' · ') : null;
 };
-
-export const phenologySummaryForPlant = (
-  speciesId: string,
-  cultivarId: string | null,
-): string | null => formatPhenologySummary(resolvePhenology(speciesId, cultivarId));
 
 /** True if `month` (1–12) lies in the inclusive period; supports wrap when start > end. */
 export const isMonthInCatalogPeriod = (

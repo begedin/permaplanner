@@ -63,7 +63,7 @@ defmodule Permaplanner.MCP.Tools do
 
     if String.length(query) <= 200 and is_integer(offset) and offset >= 0 and
          is_integer(limit) and limit in 1..50 and
-         Enum.all?(Map.keys(args), &(&1 in ["query", "offset", "limit"])) do
+         Enum.all?(args, fn {key, _} -> key in ["query", "offset", "limit"] end) do
       {:ok, PlantCatalog.search(query, offset, limit)}
     else
       {:error, :invalid_arguments}

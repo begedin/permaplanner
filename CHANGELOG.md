@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.42.0
+
+- [CHANGE] Select catalog plants from a searchable list that groups cultivars by species.
+- [CHANGE] Search saved garden plants by species or cultivar. Plants and Guilds show profile details when names match.
+- [CHANGE] Create custom species and cultivars in Plants and select them in guilds. Set bloom and harvest months, mature width and years to maturity for Calendar and Future view.
+- [CHANGE] Connected apps can read the bloom and harvest months, mature width and years to maturity for each saved plant when available.
+- [DB] Garden format 13 adds optional plant profiles. Existing gardens keep their data and save revisions.
+
 ## 0.41.12
 
 - [CHANGE] Move background image and opacity controls into the map feature. The reference line now reads onboarding progress directly from the onboarding store.

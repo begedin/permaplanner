@@ -1,4 +1,5 @@
 import type { Observation } from '@/observations/observations';
+import type { CatalogMonthPeriod, CatalogPhenology } from '@/catalog/plantCatalog';
 import type { GuildPath } from '@/map/guildPathClip';
 import type { GrowthPhase, PlantVigor } from '@/plants/guildPlantInstanceStatus';
 import type { PlantIconId } from '@/plants/plantIcons/iconIds';
@@ -49,10 +50,24 @@ export type UserPlant = {
   cultivarId: string | null;
   speciesOverride?: PlantOverrideFields;
   cultivarOverride?: PlantOverrideFields;
+  /** Omit a value to inherit it. A null period clears the catalog season. */
+  profile?: {
+    blooming?: CatalogMonthPeriod | null;
+    harvest?: CatalogMonthPeriod | null;
+    spreadM?: number;
+    maturityYears?: number;
+  };
 };
 
+export type PlantSelection =
+  | { kind: 'saved'; plantId: string }
+  | { kind: 'catalog'; speciesId: string; cultivarId: string | null };
+
 /** Resolved plant for UI (catalog + user overrides merged). */
-export type Plant = {
+export type Plant = CatalogPhenology & {
+  unidentified?: boolean;
+  spreadM?: number;
+  maturityYears?: number;
   id: string;
   speciesId: string;
   cultivarId: string | null;

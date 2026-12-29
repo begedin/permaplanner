@@ -5,7 +5,7 @@ import { defaultFuzzySearchOptions, searchByFuse } from '@/guilds/guildSearch';
 
 export type CalendarSpeciesSearchRecord = {
   speciesId: string;
-  name: string;
+  name: string[];
   nameLatin: string;
   cultivarLabels: string;
   cultivarLatinLabels: string;
@@ -29,7 +29,9 @@ export const searchGardenSpecies = (
   return searchByFuse(
     rows.map((row) => ({
       speciesId: row.speciesId,
-      name: row.name,
+      name: [
+        ...new Set([row.name, ...row.seasonGroups.map(({ resolved }) => resolved.name)]),
+      ],
       nameLatin: row.nameLatin,
       cultivarLabels: row.cultivarLabels,
       cultivarLatinLabels: row.cultivarLatinLabels,

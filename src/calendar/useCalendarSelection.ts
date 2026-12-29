@@ -1,28 +1,27 @@
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { findPlacedSpecies } from './calendarGardenPlants';
+import { useCalendarSearchStore } from './useCalendarSearchStore';
 import { routeNames, routeParam } from '@/router';
-import { useGardenStore } from '@/garden/useGardenStore';
 
 export const useCalendarSelection = () => {
   const route = useRoute();
   const router = useRouter();
-  const garden = useGardenStore();
+  const calendar = useCalendarSearchStore();
 
   const rawSpeciesId = computed(() => routeParam(route.params, 'speciesId'));
 
-  const selectedSpecies = computed(() => {
+  const selectedSpeciesRow = computed(() => {
     const id = rawSpeciesId.value;
-    return id ? findPlacedSpecies(garden.seasonGroups, id) : undefined;
+    return id ? calendar.speciesRows.find((row) => row.speciesId === id) : undefined;
   });
-  const selectedSpeciesId = computed(() => selectedSpecies.value?.speciesId);
-  const selectedSpeciesName = computed(() => selectedSpecies.value?.name);
+  const selectedSpeciesId = computed(() => selectedSpeciesRow.value?.speciesId);
+  const selectedSpeciesName = computed(() => selectedSpeciesRow.value?.name);
 
   const selectSpecies = async (speciesId: string) => {
     if (
       rawSpeciesId.value === speciesId ||
-      !findPlacedSpecies(garden.seasonGroups, speciesId)
+      !calendar.speciesRows.some((row) => row.speciesId === speciesId)
     ) {
       return;
     }
@@ -44,6 +43,7 @@ export const useCalendarSelection = () => {
   });
 
   return {
+    selectedSpeciesRow,
     selectedSpeciesId,
     selectedSpeciesName,
     selectSpecies,

@@ -10,7 +10,7 @@ defmodule PermaplannerWeb.GardenControllerTest do
   @png_data_url "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 
   setup %{conn: conn} do
-    user = registered_user!()
+    user = registered_user!("garden@example.com")
     token = Accounts.generate_user_session_token(user)
 
     conn =
@@ -295,7 +295,8 @@ defmodule PermaplannerWeb.GardenControllerTest do
              |> put_json(garden.id, %{"document" => update})
              |> json_response(409)
 
-    assert Gardens.garden_json(Gardens.get_garden!(user, garden.id)).document == document
+    assert %{document: ^document} =
+             user |> Gardens.get_garden!(garden.id) |> Gardens.garden_json()
   end
 
   defp put_json(conn, id, params) do
@@ -319,15 +320,5 @@ defmodule PermaplannerWeb.GardenControllerTest do
     conn
     |> put_req_header("content-type", "multipart/form-data; boundary=#{boundary}")
     |> put("/api/gardens/#{id}", body)
-  end
-
-  defp registered_user! do
-    {:ok, user} =
-      Accounts.register_user(%{email: "garden@example.com", password: "valid_password_12"})
-
-    {:ok, totp} = Accounts.totp_setup_for_user(user)
-    code = NimbleTOTP.verification_code(Base.decode32!(totp.secret, padding: false))
-    {:ok, user, _} = Accounts.confirm_totp_registration(user, code)
-    user
   end
 end

@@ -22,7 +22,7 @@ const groupsFor = (...placements: UserPlant[]) =>
 
 it('groups plants by normalized names and ranks species by plant count', () => {
   const groups = groupsFor(
-    honeycrisp,
+    { ...honeycrisp, speciesOverride: { name: 'Patio tree' } },
     {
       ...fuji,
       speciesOverride: { name: ' Apple ' },
@@ -82,6 +82,77 @@ it('keeps custom names separate even when two catalog cultivars have the same na
           count: 1,
           resolved: { cultivarId: 'honeycrisp' },
         },
+      ],
+    },
+  ]);
+});
+
+it('keeps independent species and local cultivars distinct in Calendar', () => {
+  const herb = {
+    id: 'herb',
+    speciesId: 'unknown',
+    cultivarId: null,
+    speciesOverride: { name: 'Local herb' },
+  };
+  const winter = { start: 12, end: 2 };
+  const groups = groupsFor(
+    { id: 'legacy', speciesId: 'unknown', cultivarId: null },
+    { ...herb, cultivarOverride: { name: 'Early' } },
+    {
+      ...herb,
+      id: 'late',
+      speciesOverride: { name: 'local herb' },
+      cultivarOverride: { name: 'Late' },
+    },
+    {
+      ...herb,
+      id: 'other',
+      speciesOverride: { name: 'Winter herb' },
+      profile: { blooming: winter },
+    },
+    basil,
+    { ...basil, id: 'purple', cultivarOverride: { name: 'Purple' } },
+  );
+  const rows = listGardenSpecies(groups);
+  expect(rows).toMatchObject([
+    { name: 'Basil', cultivarCount: 2, plantCount: 2 },
+    {
+      name: 'Local herb',
+      cultivarCount: 2,
+      plantCount: 2,
+      seasonGroups: [{ cultivarLabel: 'Early' }, { cultivarLabel: 'Late' }],
+    },
+    { name: 'Winter herb', seasonGroups: [{ phenology: { blooming: winter } }] },
+  ]);
+  for (const row of rows)
+    expect(findPlacedSpecies(groups, row.speciesId)?.name).toBe(row.name);
+});
+
+it('combines custom profiles by season even when widths and capitalization differ', () => {
+  const shrub = {
+    speciesId: 'unknown',
+    cultivarId: null,
+    speciesOverride: { name: 'Shrub' },
+  };
+  const spring = { start: 3, end: 6 };
+  const fall = { start: 9, end: 10 };
+  const groups = groupsFor(
+    { ...shrub, id: 'a', profile: { spreadM: 2, blooming: spring } },
+    {
+      ...shrub,
+      id: 'b',
+      speciesOverride: { name: 'shrub' },
+      profile: { spreadM: 5, blooming: spring },
+    },
+    { ...shrub, id: 'c', profile: { blooming: fall } },
+  );
+  expect(listGardenSpecies(groups)).toMatchObject([
+    {
+      cultivarCount: 1,
+      plantCount: 3,
+      seasonGroups: [
+        { cultivarLabel: 'Shrub', count: 2, phenology: { blooming: spring } },
+        { count: 1, phenology: { blooming: fall } },
       ],
     },
   ]);

@@ -1,14 +1,12 @@
 import { computed, ref, type Ref, type DeepReadonly } from 'vue';
 import {
-  buildCatalogPickGroups,
-  catalogPickForSpeciesCultivar,
+  buildGardenPicks,
   defaultCatalogPick,
-  type CatalogPlantPick,
+  type PlantPick,
 } from '@/catalog/catalogPlantPick';
 import type { Guild, MulchLevel } from '@/garden/gardenTypes';
 import type { GuildPlantGroupRow } from './guildPlantGroups';
 import { GROWTH_PHASES_FOR_SELECT } from '@/plants/guildPlantInstanceStatus';
-import { plantCatalog } from '@/catalog/plantCatalog';
 import { useGardenStore } from '@/garden/useGardenStore';
 
 type PlantEditor =
@@ -17,24 +15,14 @@ export const useGuildEditor = (guildId: Ref<string>, guild: Ref<DeepReadonly<Gui
   const garden = useGardenStore();
   const editingName = ref<string | null>(null);
   const plantEditor = ref<PlantEditor | null>(null);
-  const selectedPick = ref<CatalogPlantPick | null>(null);
+  const selectedPick = ref<PlantPick | null>(null);
   const expandedPlantGroupId = ref<string | null>(null);
 
   const displayedName = computed(() => editingName.value ?? guild.value.name);
 
-  const catalogSpecies = () => plantCatalog.species.filter((s) => s.id !== 'unknown');
-
-  const catalogPickForUserPlant = (userPlantId: string): CatalogPlantPick | null => {
-    const up = garden.plants.find((p) => p.id === userPlantId);
-    if (!up) {
-      return null;
-    }
-    const groups = buildCatalogPickGroups(catalogSpecies());
-    return (
-      catalogPickForSpeciesCultivar(groups, up.speciesId, up.cultivarId ?? null) ??
-      defaultCatalogPick(catalogSpecies())
-    );
-  };
+  const gardenPicks = computed(() =>
+    buildGardenPicks(garden.plants, garden.resolvedPlant, garden.catalogPlantIds),
+  );
 
   const setEditingName = (e: Event) => {
     editingName.value = (e.target as HTMLInputElement).value;
@@ -51,7 +39,7 @@ export const useGuildEditor = (guildId: Ref<string>, guild: Ref<DeepReadonly<Gui
 
   const openAddPlantEditor = () => {
     plantEditor.value = { kind: 'add' };
-    selectedPick.value = null;
+    selectedPick.value = defaultCatalogPick;
   };
 
   const openEditPlantEditor = (row: GuildPlantGroupRow) => {
@@ -60,7 +48,7 @@ export const useGuildEditor = (guildId: Ref<string>, guild: Ref<DeepReadonly<Gui
       plantId: row.plantId,
       thingIds: row.instances.map((thing) => thing.id),
     };
-    selectedPick.value = catalogPickForUserPlant(row.plantId);
+    selectedPick.value = gardenPicks.value.byId.get(row.plantId)?.guild ?? null;
   };
 
   const isEditingRow = (row: GuildPlantGroupRow): boolean => {
@@ -77,17 +65,12 @@ export const useGuildEditor = (guildId: Ref<string>, guild: Ref<DeepReadonly<Gui
     if (!selectedPick.value) {
       return;
     }
-    const { speciesId, cultivarId } = selectedPick.value;
+    const { selection } = selectedPick.value;
     const editor = plantEditor.value;
     if (editor?.kind === 'edit') {
-      garden.replaceGuildThingsWithCatalogPlant(
-        guildId.value,
-        editor.thingIds,
-        speciesId,
-        cultivarId,
-      );
+      garden.replaceGuildPlants(guildId.value, editor.thingIds, selection);
     } else {
-      garden.addCatalogPlantToGuild(guildId.value, speciesId, cultivarId);
+      garden.addPlantToGuild(guildId.value, selection);
     }
     closePlantEditor();
   };
@@ -109,6 +92,7 @@ export const useGuildEditor = (guildId: Ref<string>, guild: Ref<DeepReadonly<Gui
     displayedName,
     plantEditor,
     selectedPick,
+    gardenPicks,
     setEditingName,
     commitName,
     openAddPlantEditor,

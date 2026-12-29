@@ -50,6 +50,7 @@ Run `npm run dev:plain` to initialize the local databases and start development 
 bash scripts/ensure-postgres.sh
 npm run test:unit
 npm run type-check
+mix credo
 mix test
 npm run test:e2e
 ```
@@ -174,7 +175,29 @@ Month ranges are approximate outdoor northern-hemisphere seasons and vary with c
 ## Garden document format
 
 Stored documents, API responses, frontend state, and downloadable JSON use the
-shared feature-path format (version 12). `syncRevision` tracks save conflicts.
+shared feature-path format (version 13). `syncRevision` tracks save conflicts.
+
+Version 13 adds an optional `profile` to each saved plant type. The migration and
+file import change only the version of a version 12 garden. The plant ID stays
+the same across guilds. A custom species uses `speciesId: "unknown"` and
+`speciesOverride.name`. A local cultivar uses `cultivarId: null` and
+`cultivarOverride.name`. A local cultivar can inherit from a catalog species.
+
+In **Plants**, select **New custom species** to enter a missing species. For a
+missing cultivar, select the catalog species with **Default** and enter a cultivar
+name. Set the seasons and growth, then select **Create** or **Apply changes**.
+Select **Save** to save the garden. In a guild, use **Your garden** in the plant
+list to select the saved plant type.
+
+Each profile field is optional. Omit a field to use the catalog value.
+
+- `blooming` and `harvest` use inclusive `start` and `end` months from 1 to 12.
+  A range can cross December. Select **None** to clear an inherited period (`null`).
+- `spreadM` gives the mature width in metres. An individual's nursery width
+  takes priority. Clear the nursery width to use the plant type's width.
+- `maturityYears` gives the years to mature width. Both growth values must be
+  greater than zero. Future view needs both for a yearly estimate and only width for Final.
+
 Guild `path` stores polygons → rings → `{x, y}` points. Each polygon has one
 closed exterior ring followed by closed hole rings; disconnected regions have
 separate polygons. Only boundaries are saved, with no connecting bridges or brush
@@ -244,8 +267,9 @@ Available tools:
 
 Tool responses include both JSON `structuredContent` and a JSON text block.
 Plants resolve in the same order as the frontend: catalog species, species overrides,
-catalog cultivar, cultivar overrides. Bloom/harvest periods inherit from species
-unless the cultivar overrides or clears them. A missing plant reference is `null`.
+catalog cultivar, cultivar overrides, then the garden plant profile. Resolved plants
+include bloom and harvest periods, mature width and years to maturity when known.
+A missing plant reference is `null`.
 Map coordinates use drawing units, calibrated by `mapScale`; the physical unit is
 user-chosen and is not stored. Background image bytes and UI preferences are omitted.
 Reads always use the latest server-saved document; unsynced browser edits are unavailable.
@@ -435,9 +459,9 @@ production restarts and deployments require explicit approval.
 
 ### Individual plant layout
 
-Open **Map settings** on the aerial map or guild layout to use the **Future view** slider. Calibrate the reference line and select its unit. Place each plant and draw its present canopy. Move the slider to 1–10, 15 or 20 years to see estimated tree and shrub spreads as dashed outlines. Select **Final** to see the mature width of each plant with a known width, or **Off** to hide the outlines. Hover over or select a plant to show its circular footprint and radius (R) beside its drawn canopy. Before you set the scale, drawn sizes use map pixels. Final shows known mature sizes in metres. If the mature width is unknown, the label says **Mature size unknown**. Select an empty part of the guild to see the guild dimensions again. In the guild layout, select a plant to see the source or enter a nursery width in metres in the guild details panel. Apple trees also have rootstock width suggestions. Clear a custom width to use the catalog again.
+Open **Map settings** on the aerial map or guild layout to use the **Future view** slider. Calibrate the reference line and select its unit. Place each plant and draw its present canopy. Move the slider to 1–10, 15 or 20 years to see estimated plant spreads as dashed outlines. Select **Final** to see the mature width of each plant with a known width, or **Off** to hide the outlines. Hover over or select a plant to show its circular footprint and radius (R) beside its drawn canopy. Before you set the scale, drawn sizes use map pixels. Final shows known mature sizes in metres. If the mature width is unknown, the label says **Mature size unknown**. Select an empty part of the guild to see the guild dimensions again. In the guild layout, select a plant to see the source or enter a nursery width in metres in the guild details panel. Apple trees also have rootstock width suggestions. Clear the nursery width to use the plant profile or catalog width.
 
-Year views use a published maturity period to estimate the spread of a persistent woody canopy. Each year adds the mature width divided by that period to the drawn diameter, up to the mature width. A canopy that already exceeds the mature width keeps its drawn diameter in year views. This is a linear estimate. The catalog generally uses the midpoint of a published range and some entries use a representative variety. Plants without a suitable period keep their drawn size in year views. In Final, the outline of a strawberry represents one mature plant. Runners and daughter plants are outside the estimate. Training, climate and site conditions can change the actual spread.
+Year views project the spread of any plant with a known mature width and years to maturity. Each year adds the mature width divided by that period to the drawn diameter, up to the mature width. A canopy that already exceeds the mature width keeps its drawn diameter in year views. This is a linear estimate. The catalog generally uses the midpoint of a published range and some entries use a representative variety. Plants without a suitable period keep their drawn size in year views. In Final, the outline of a strawberry represents one mature plant. Runners and daughter plants are outside the estimate. Training, climate and site conditions can change the actual spread.
 
 Future view is temporary. A nursery width is an optional positive `matureSpreadM` on the plant instance in version 11 garden documents. Existing gardens need no conversion.
 

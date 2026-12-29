@@ -1,5 +1,6 @@
+import { speciesGroupId, speciesGroupName } from '@/catalog/resolvePlant';
 import { getSpecies } from '@/catalog/plantCatalog';
-import type { PlantSeasonGroup } from '@/garden/plantSeasonGroups';
+import { seasonCultivarId, type PlantSeasonGroup } from '@/garden/plantSeasonGroups';
 import type { PlantIconId } from '@/plants/plantIcons/iconIds';
 
 export type GardenSpeciesSidebarRow = {
@@ -26,14 +27,7 @@ export const formatSpeciesCounts = (
 export const listGardenSpecies = (
   groups: PlantSeasonGroup[],
 ): GardenSpeciesSidebarRow[] => {
-  const bySpecies = new Map<string, PlantSeasonGroup[]>();
-  for (const group of groups) {
-    const { speciesId } = group.resolved;
-    if (speciesId === 'unknown') continue;
-    const existing = bySpecies.get(speciesId);
-    if (existing) existing.push(group);
-    else bySpecies.set(speciesId, [group]);
-  }
+  const bySpecies = Map.groupBy(groups, (group) => speciesGroupId(group.resolved));
 
   return [...bySpecies.entries()]
     .map(([speciesId, seasonGroups]) => {
@@ -44,14 +38,14 @@ export const listGardenSpecies = (
       const latinLabels = new Set<string>();
       let plantCount = 0;
       for (const { resolved, cultivarLabel, count } of seasonGroups) {
-        cultivarIds.add(resolved.cultivarId);
+        cultivarIds.add(seasonCultivarId(resolved));
         labels.add(cultivarLabel);
         if (resolved.cultivarLatin) latinLabels.add(resolved.cultivarLatin);
         plantCount += count;
       }
       return {
         speciesId,
-        name: first.name,
+        name: speciesGroupName(seasonGroups.map((group) => group.resolved)),
         nameLatin: species?.name_latin ?? '',
         iconId: species?.defaultIconId ?? first.iconId,
         cultivarCount: cultivarIds.size,
@@ -74,4 +68,4 @@ export const listGardenSpecies = (
 export const findPlacedSpecies = (
   groups: readonly PlantSeasonGroup[],
   speciesId: string,
-) => groups.find((group) => group.resolved.speciesId === speciesId)?.resolved;
+) => groups.find((group) => speciesGroupId(group.resolved) === speciesId)?.resolved;

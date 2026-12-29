@@ -101,7 +101,7 @@ defmodule Permaplanner.Accounts do
   end
 
   def verify_recovery_code(%User{} = user, code) when is_binary(code) do
-    normalized = String.upcase(String.trim(code))
+    normalized = code |> String.trim() |> String.upcase()
 
     query =
       from(c in UserRecoveryCode,

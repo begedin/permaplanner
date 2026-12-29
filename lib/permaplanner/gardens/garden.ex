@@ -9,7 +9,7 @@ defmodule Permaplanner.Gardens.Garden do
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
-  @current_file_version 12
+  @current_file_version 13
 
   schema "gardens" do
     field(:name, :string)

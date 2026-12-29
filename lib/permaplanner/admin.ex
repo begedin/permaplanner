@@ -10,14 +10,13 @@ defmodule Permaplanner.Admin do
       users: Repo.aggregate(User, :count),
       gardens: Repo.aggregate(Garden, :count),
       without_gardens:
-        Repo.one(
-          from(u in User,
-            left_join: g in Garden,
-            on: g.user_id == u.id,
-            where: is_nil(g.id),
-            select: count(u.id)
-          )
+        from(u in User,
+          left_join: g in Garden,
+          on: g.user_id == u.id,
+          where: is_nil(g.id),
+          select: count(u.id)
         )
+        |> Repo.one()
     }
   end
 
@@ -109,7 +108,7 @@ defmodule Permaplanner.Admin do
     total = Repo.aggregate(query, :count)
     pages = max(1, ceil(total / 25))
     page = min(max(requested_page, 1), pages)
-    rows = Repo.all(from(row in query, limit: 25, offset: ^((page - 1) * 25)))
+    rows = from(row in query, limit: 25, offset: ^((page - 1) * 25)) |> Repo.all()
     %{rows: rows, total: total, page: page, pages: pages}
   end
 end

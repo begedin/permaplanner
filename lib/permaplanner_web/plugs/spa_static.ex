@@ -48,7 +48,7 @@ defmodule PermaplannerWeb.Plugs.SpaStatic do
   defp resolve_under(root, "/"), do: resolve_under(root, "index.html")
 
   defp resolve_under(root, rel) do
-    candidate = Path.expand(Path.join(root, rel))
+    candidate = root |> Path.join(rel) |> Path.expand()
     root_expanded = Path.expand(root)
 
     cond do
@@ -75,7 +75,7 @@ defmodule PermaplannerWeb.Plugs.SpaStatic do
 
   defp static_dir do
     case Application.get_env(:permaplanner, :static_dir) do
-      nil -> Path.join(:code.priv_dir(:permaplanner), "static")
+      nil -> :permaplanner |> :code.priv_dir() |> Path.join("static")
       dir -> dir
     end
   end

@@ -6,9 +6,7 @@
     ComboboxLabel,
     ComboboxOptions,
   } from '@headlessui/vue';
-  import { computed, nextTick, onUnmounted, provide, ref, watch } from 'vue';
-
-  import { comboboxPanelOpenKey } from './comboboxPanelOpen';
+  import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 
   type PopoverListbox = HTMLElement & {
     showPopover: (options?: { source?: Element }) => void;
@@ -33,6 +31,7 @@
 
   const emit = defineEmits<{
     'update:modelValue': [value: T];
+    'open-change': [open: boolean];
   }>();
 
   const selected = computed({
@@ -44,7 +43,6 @@
   const optionsPanelRef = ref<{ $el?: HTMLElement; el?: HTMLElement } | null>(null);
 
   const panelOpen = ref(false);
-  provide(comboboxPanelOpenKey, panelOpen);
 
   const syncPanelOpen = (open: boolean): string => {
     if (panelOpen.value !== open) {
@@ -73,6 +71,7 @@
   };
 
   watch(panelOpen, (open) => {
+    emit('open-change', open);
     void syncPopover(open);
   });
 
@@ -111,7 +110,10 @@
       ref="anchorRef"
       class="relative w-full"
     >
-      <slot name="anchor">
+      <slot
+        name="anchor"
+        :open="open"
+      >
         <ComboboxInput />
         <ComboboxButton />
       </slot>

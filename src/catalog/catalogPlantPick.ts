@@ -1,109 +1,156 @@
-import type { CatalogSpecies } from './plantCatalog';
-import { plantSpeciesDisplayLabel } from './resolvePlant';
+import type { DeepReadonly } from 'vue';
+import type { Plant, PlantSelection, UserPlant } from '@/garden/gardenTypes';
+import { catalogKey, formatMonthPeriod, plantCatalog } from './plantCatalog';
+import {
+  plantGuildGroupEnglishLabel,
+  plantGuildGroupLabel,
+  plantOrigin,
+  plantSpeciesDisplayLabel,
+  speciesGroupId,
+  speciesGroupName,
+} from './resolvePlant';
 
-export type CatalogPlantPick = {
+export type PlantPick = {
   id: string;
-  speciesId: string;
-  speciesName: string;
-  speciesLatin?: string;
-  cultivarId: string | null;
+  selection: PlantSelection;
   rowLabel: string;
   inputLabel: string;
-  /** Lowercase haystack for combobox filtering (English + Latin). */
   searchText: string;
 };
 
-export type CatalogPickGroup = {
-  speciesId: string;
-  speciesName: string;
-  speciesLatin?: string;
-  picks: CatalogPlantPick[];
+export type PlantPickGroup = {
+  id: string;
+  label: string;
+  picks: PlantPick[];
 };
 
-const labelWithLatin = (base: string, latin: string | undefined): string =>
-  latin ? `${base} (${latin})` : base;
+export const catalogGroups = plantCatalog.species
+  .filter((species) => species.id !== 'unknown')
+  .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+  .map((species) => {
+    const { id, name, name_latin, cultivars } = species;
+    const label = plantSpeciesDisplayLabel(name, name_latin);
+    const defaultLabel = cultivars.length
+      ? plantSpeciesDisplayLabel(`${name} (default)`, name_latin)
+      : label;
+    const picks = [null, ...cultivars].map((cultivar) => {
+      const cultivarId = cultivar?.id ?? null;
+      const rowLabel = cultivar
+        ? plantSpeciesDisplayLabel(cultivar.name, cultivar.name_latin)
+        : 'Default';
+      return {
+        id: catalogKey(id, cultivarId),
+        selection: { kind: 'catalog' as const, speciesId: id, cultivarId },
+        rowLabel,
+        inputLabel: cultivar ? `${label} — ${rowLabel}` : defaultLabel,
+        searchText: `${label} ${rowLabel}`.toLowerCase(),
+      };
+    });
+    return { id, label, picks };
+  });
 
-const catalogPickSearchText = (
-  species: CatalogSpecies,
-  cultivar: CatalogSpecies['cultivars'][number] | undefined,
-): string =>
-  [species.name, species.name_latin, cultivar?.name, cultivar?.name_latin]
-    .filter((part): part is string => Boolean(part))
-    .join(' ')
-    .toLowerCase();
+export const defaultCatalogPick = catalogGroups[0].picks[0];
 
-export const buildCatalogPickGroups = (
-  speciesList: CatalogSpecies[],
-): CatalogPickGroup[] => {
-  const species = [...speciesList].sort((a, b) =>
-    a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
-  );
-  const out: CatalogPickGroup[] = [];
-  for (const s of species) {
-    const picks: CatalogPlantPick[] = [];
-    if (s.cultivars.length === 0) {
-      picks.push({
-        id: `${s.id}::`,
-        speciesId: s.id,
-        speciesName: s.name,
-        speciesLatin: s.name_latin,
-        cultivarId: null,
-        rowLabel: 'Default',
-        inputLabel: plantSpeciesDisplayLabel(s.name, s.name_latin),
-        searchText: catalogPickSearchText(s, undefined),
-      });
-    } else {
-      picks.push({
-        id: `${s.id}::`,
-        speciesId: s.id,
-        speciesName: s.name,
-        speciesLatin: s.name_latin,
-        cultivarId: null,
-        rowLabel: 'Default',
-        inputLabel: labelWithLatin(`${s.name} (default)`, s.name_latin),
-        searchText: catalogPickSearchText(s, undefined),
-      });
-      for (const c of s.cultivars) {
-        picks.push({
-          id: `${s.id}::${c.id}`,
-          speciesId: s.id,
-          speciesName: s.name,
-          speciesLatin: s.name_latin,
-          cultivarId: c.id,
-          rowLabel: labelWithLatin(c.name, c.name_latin),
-          inputLabel: `${plantSpeciesDisplayLabel(s.name, s.name_latin)} — ${labelWithLatin(c.name, c.name_latin)}`,
-          searchText: catalogPickSearchText(s, c),
-        });
+const catalogPicksById = new Map(
+  catalogGroups.flatMap(({ picks }) => picks.map((pick) => [pick.id, pick] as const)),
+);
+
+export const catalogPick = (speciesId: string, cultivarId: string | null) =>
+  catalogPicksById.get(catalogKey(speciesId, cultivarId));
+
+const profileLabel = (record: DeepReadonly<UserPlant>, plant: Plant) => {
+  const { blooming, harvest, spreadM, maturityYears } = record.profile ?? {};
+  const details: string[] = [plantOrigin(record)];
+  if (spreadM) details.push(`${spreadM} m`);
+  if (maturityYears) details.push(`${maturityYears} yr`);
+  if (blooming !== undefined)
+    details.push(blooming ? `Bloom ${formatMonthPeriod(blooming)}` : 'No bloom');
+  if (harvest !== undefined)
+    details.push(harvest ? `Harvest ${formatMonthPeriod(harvest)}` : 'No harvest');
+  const overrides = [record.speciesOverride, record.cultivarOverride];
+  if (overrides.some((traits) => traits?.iconId)) details.push(`${plant.iconId} icon`);
+  if (overrides.some((traits) => traits?.functions))
+    details.push(plant.functions.join(', ') || 'No functions');
+  if (overrides.some((traits) => traits?.layers))
+    details.push(plant.layers.join(', ') || 'No layers');
+  return details.join(' · ').replaceAll('_', ' ');
+};
+
+export const buildGardenPicks = (
+  plants: DeepReadonly<UserPlant[]>,
+  resolve: (id: string) => Plant,
+  catalogPlantIds: ReadonlyMap<string, string>,
+) => {
+  const rows = plants.map((record) => {
+    const plant = resolve(record.id);
+    const name = plantGuildGroupEnglishLabel(plant);
+    return { record, plant, name, key: name.trim().toLowerCase() };
+  });
+  const names = Map.groupBy(rows, (row) => row.key);
+  const labelCounts = new Map<string, number>();
+  const species = Map.groupBy(rows, (row) => speciesGroupId(row.plant));
+  const savedGroups: PlantPickGroup[] = [];
+  const local: PlantPick[] = [];
+  const byId = new Map<string, { saved: PlantPick; guild: PlantPick; detail: string }>();
+  const byLabel = (a: PlantPick, b: PlantPick) => a.rowLabel.localeCompare(b.rowLabel);
+
+  for (const [id, members] of species) {
+    const heading = speciesGroupName(members.map(({ plant }) => plant));
+    const label = plantSpeciesDisplayLabel(heading, members[0].plant.nameLatin);
+    const options = members.map((row) => ({
+      ...row,
+      duplicate: names.get(row.key)!.length > 1,
+      rowLabel:
+        heading === row.plant.name ? row.plant.cultivar || row.plant.name : row.name,
+    }));
+    const rowLabels = Map.groupBy(options, (option) => option.rowLabel.toLowerCase());
+    for (const matches of rowLabels.values()) {
+      if (matches.every((row) => row.key === matches[0].key)) continue;
+      for (const row of matches) {
+        row.duplicate = true;
+        row.rowLabel = row.name;
       }
     }
-    out.push({
-      speciesId: s.id,
-      speciesName: s.name,
-      speciesLatin: s.name_latin,
-      picks,
-    });
-  }
-  return out;
-};
 
-export const catalogPickForSpeciesCultivar = (
-  groups: CatalogPickGroup[],
-  speciesId: string,
-  cultivarId: string | null,
-): CatalogPlantPick | undefined => {
-  const target = `${speciesId}::${cultivarId ?? ''}`;
-  for (const g of groups) {
-    const hit = g.picks.find((p) => p.id === target);
-    if (hit) {
-      return hit;
+    const picks: PlantPick[] = [];
+    for (const { record, plant, name, key, rowLabel, duplicate } of options) {
+      let detail = '';
+      if (duplicate) {
+        detail = profileLabel(record, plant);
+        const labelKey = JSON.stringify([key, detail]);
+        const count = (labelCounts.get(labelKey) ?? 0) + 1;
+        labelCounts.set(labelKey, count);
+        if (count > 1) detail += ` #${count}`;
+      }
+      const suffix = detail ? ` · ${detail}` : '';
+      const fullLabel = plantGuildGroupLabel(plant) + suffix;
+
+      const saved: PlantPick = {
+        id: `saved:${plant.id}`,
+        selection: { kind: 'saved', plantId: plant.id },
+        rowLabel: rowLabel + suffix,
+        inputLabel: name + suffix,
+        searchText: `${heading} ${fullLabel}`.toLowerCase(),
+      };
+      picks.push(saved);
+
+      const catalog = catalogPick(plant.speciesId, plant.cultivarId);
+      const guild =
+        catalog && catalogPlantIds.get(catalog.id) === plant.id
+          ? catalog
+          : { ...saved, rowLabel: fullLabel, inputLabel: fullLabel };
+      if (guild.selection.kind === 'saved') local.push(guild);
+      byId.set(plant.id, { saved, guild, detail });
     }
+    savedGroups.push({ id, label, picks: picks.sort(byLabel) });
   }
-  return undefined;
-};
 
-export const defaultCatalogPick = (
-  speciesList: CatalogSpecies[],
-): CatalogPlantPick | null => {
-  const groups = buildCatalogPickGroups(speciesList);
-  return groups[0]?.picks[0] ?? null;
+  savedGroups.sort((a, b) => a.label.localeCompare(b.label));
+  const guildGroups = local.length
+    ? [
+        { id: 'saved', label: 'Your garden', picks: local.sort(byLabel) },
+        ...catalogGroups,
+      ]
+    : catalogGroups;
+  return { savedGroups, guildGroups, byId };
 };

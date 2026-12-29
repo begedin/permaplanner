@@ -39,13 +39,13 @@ defmodule Permaplanner.GardenShares do
   end
 
   def revoke_share(%User{id: user_id}, garden_id, share_id) do
-    case Repo.one(
-           from(s in Share,
-             join: g in Garden,
-             on: s.garden_id == g.id,
-             where: s.id == ^share_id and g.id == ^garden_id and g.user_id == ^user_id
-           )
-         ) do
+    from(s in Share,
+      join: g in Garden,
+      on: s.garden_id == g.id,
+      where: s.id == ^share_id and g.id == ^garden_id and g.user_id == ^user_id
+    )
+    |> Repo.one()
+    |> case do
       nil -> {:error, :not_found}
       share -> Repo.delete(share)
     end

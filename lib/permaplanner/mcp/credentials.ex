@@ -28,22 +28,23 @@ defmodule Permaplanner.MCP.Credentials do
   def exchange(kind, token, params) do
     Repo.transaction(fn ->
       credential = Repo.get_by(Credential, token_hash: hash(token), kind: kind)
-      unless credential, do: Repo.rollback("invalid_grant")
+      if is_nil(credential), do: Repo.rollback("invalid_grant")
 
       # Serialize every credential transition on the connection, including revocation.
       grant =
-        Repo.one(
-          from(g in Grant,
-            where:
-              g.id == ^credential.grant_id and g.client_id == ^params["client_id"] and
-                g.resource == ^params["resource"],
-            lock: "FOR UPDATE"
-          )
+        from(g in Grant,
+          where:
+            g.id == ^credential.grant_id and g.client_id == ^params["client_id"] and
+              g.resource == ^params["resource"],
+          lock: "FOR UPDATE"
         )
+        |> Repo.one()
 
-      unless grant && future?(grant.expires_at), do: Repo.rollback("invalid_grant")
+      if is_nil(grant) or not future?(grant.expires_at), do: Repo.rollback("invalid_grant")
       credential = Repo.get(Credential, credential.id)
-      unless credential && future?(credential.expires_at), do: Repo.rollback("invalid_grant")
+
+      if is_nil(credential) or not future?(credential.expires_at),
+        do: Repo.rollback("invalid_grant")
 
       consume(grant, credential, params)
     end)
@@ -63,13 +64,11 @@ defmodule Permaplanner.MCP.Credentials do
   defp consume(grant, %Credential{kind: :code} = credential, params) do
     verifier = params["code_verifier"]
 
-    unless is_nil(credential.consumed_at) && credential.redirect_uri == params["redirect_uri"] &&
-             is_binary(verifier) && Regex.match?(~r/\A[A-Za-z0-9._~-]{43,128}\z/, verifier) &&
-             Plug.Crypto.secure_compare(
-               Base.url_encode64(hash(verifier), padding: false),
-               credential.code_challenge
-             ),
-           do: Repo.rollback("invalid_grant")
+    valid =
+      is_nil(credential.consumed_at) and credential.redirect_uri == params["redirect_uri"] and
+        valid_verifier?(verifier, credential.code_challenge)
+
+    if not valid, do: Repo.rollback("invalid_grant")
 
     now = DateTime.utc_now()
 
@@ -119,17 +118,16 @@ defmodule Permaplanner.MCP.Credentials do
   def user_for_token(token, resource) do
     now = DateTime.utc_now()
 
-    Repo.one(
-      from(c in Credential,
-        join: g in assoc(c, :grant),
-        join: u in assoc(g, :user),
-        where:
-          c.token_hash == ^hash(token) and c.kind == :access and is_nil(c.consumed_at) and
-            c.expires_at > ^now and g.expires_at > ^now and g.resource == ^resource and
-            not is_nil(u.totp_confirmed_at),
-        select: u
-      )
+    from(c in Credential,
+      join: g in assoc(c, :grant),
+      join: u in assoc(g, :user),
+      where:
+        c.token_hash == ^hash(token) and c.kind == :access and is_nil(c.consumed_at) and
+          c.expires_at > ^now and g.expires_at > ^now and g.resource == ^resource and
+          not is_nil(u.totp_confirmed_at),
+      select: u
     )
+    |> Repo.one()
   end
 
   def revoke_token(client_id, token) do
@@ -155,6 +153,14 @@ defmodule Permaplanner.MCP.Credentials do
       {credentials, _} = from(c in Credential, where: c.expires_at <= ^now) |> Repo.delete_all()
       %{connections: connections, credentials: credentials}
     end)
+  end
+
+  defp valid_verifier?(verifier, challenge) do
+    is_binary(verifier) and Regex.match?(~r/\A[A-Za-z0-9._~-]{43,128}\z/, verifier) and
+      verifier
+      |> hash()
+      |> Base.url_encode64(padding: false)
+      |> Plug.Crypto.secure_compare(challenge)
   end
 
   defp hash(value), do: :crypto.hash(:sha256, value)

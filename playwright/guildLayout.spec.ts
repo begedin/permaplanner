@@ -364,7 +364,20 @@ test('selects overlapping plants and distinguishes known and unknown mature size
 test('moves a corner plant on mobile and explains its mature width', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 375, height: 667 });
-  await importLayoutGarden(page, [createStrawberry({ x: 93, y: 93, diameter: 6 })]);
+  await importLayoutGarden(page, [
+    createStrawberry({ x: 93, y: 93, diameter: 6 }),
+    createLayoutPlant(
+      {
+        id: 'shrub',
+        speciesId: 'unknown',
+        cultivarId: null,
+        speciesOverride: { name: 'Shrub' },
+        profile: { maturityYears: 5 },
+      },
+      'Shrub',
+      { x: 20, y: 20, diameter: 6 },
+    ),
+  ]);
   await page.goto('/guilds/bed/layout');
   const map = page.getByLabel('Draw plant canopies');
   const plant = map.getByRole('button', { name: /Select Strawberry/ });

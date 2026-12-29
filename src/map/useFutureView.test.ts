@@ -54,6 +54,19 @@ it('requires a known scale and lets an unidentified plant use a nursery width in
   expect(future.footprint(custom)).toMatchObject({ r: 130 });
   future.horizon = 5;
   expect(future.footprint(custom)).toBeUndefined();
+  plan.plants = [
+    {
+      id: 'spruce',
+      speciesId: 'unknown',
+      cultivarId: null,
+      speciesOverride: { name: 'Local tree' },
+      profile: { spreadM: 4, maturityYears: 10 },
+    },
+  ];
+  expect(future.projectedWidthM(spruce)).toBeCloseTo(2 + spruce.width / 130);
+  expect(future.projectedWidthM(custom)).toBeCloseTo(1 + spruce.width / 130);
+  expect(future.projectedWidthM(spruce, 'final')).toBe(4);
+  expect(future.projectedWidthM(custom, 'final')).toBe(2);
 });
 
 it('projects a blueberry shrub by year and uses Final for a raspberry, banana or strawberry', () => {

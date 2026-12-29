@@ -76,7 +76,7 @@ defmodule Permaplanner.MCPFixtures do
   end
 
   def tokens(user) do
-    {:ok, tokens} = OAuth.exchange(code_params(user))
+    {:ok, tokens} = user |> code_params() |> OAuth.exchange()
     tokens
   end
 end

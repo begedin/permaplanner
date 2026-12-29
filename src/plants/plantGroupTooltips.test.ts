@@ -5,7 +5,6 @@ import {
   layerLabelTooltip,
   seasonCalendarMonths,
 } from './plantGroupTooltips';
-import { resolvePhenology } from '@/catalog/plantCatalog';
 import { resolveUserPlant } from '@/catalog/resolvePlant';
 import { gardenThing } from '@/testing/gardenThing';
 
@@ -26,9 +25,18 @@ it('uses the same plants for monthly counts and tooltips and lists each group on
     {
       label: 'Basil',
       count: 2,
-      phenology: { ...resolvePhenology('basil', null), harvest: { start: 9, end: 9 } },
+      phenology: resolveUserPlant({
+        id: 'basil',
+        speciesId: 'basil',
+        cultivarId: null,
+        profile: { harvest: { start: 9, end: 9 } },
+      }),
     },
-    { label: 'Apple', count: 5, phenology: resolvePhenology('apple', null) },
+    {
+      label: 'Apple',
+      count: 5,
+      phenology: resolveUserPlant({ id: 'apple', speciesId: 'apple', cultivarId: null }),
+    },
   ]);
   expect(months.map((m) => m.harvest.count)).toEqual([
     0, 0, 0, 0, 0, 0, 0, 5, 7, 5, 0, 0,

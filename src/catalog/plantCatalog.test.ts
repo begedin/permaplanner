@@ -1,17 +1,18 @@
 import { expect, it } from 'vitest';
 
 import {
-  type CatalogCultivar,
-  type CatalogSpecies,
   CATALOG_MONTH_LABELS_2,
   formatMonthPeriod,
   formatPhenologySummary,
+  getSpecies,
   isMonthInCatalogPeriod,
   mergeSpeciesCultivarPhenology,
-  phenologySummaryForPlant,
   resolveGuildCalendarPeriod,
-  resolvePhenology,
 } from './plantCatalog';
+import { resolveUserPlant } from './resolvePlant';
+
+const plant = (speciesId: string, cultivarId: string | null = null) =>
+  resolveUserPlant({ id: speciesId, speciesId, cultivarId });
 
 it('exposes twelve two-letter month labels', () => {
   expect(CATALOG_MONTH_LABELS_2).toHaveLength(12);
@@ -28,55 +29,45 @@ it('formats wrapped periods (harvest across year boundary)', () => {
 });
 
 it('resolves phenology from catalog species', () => {
-  expect(resolvePhenology('apple', null)).toMatchObject({
+  expect(plant('apple')).toMatchObject({
     blooming: { start: 4, end: 5 },
     harvest: { start: 8, end: 10 },
   });
 });
 
 it('inherits species phenology when cultivar omits blooming and harvest', () => {
-  expect(resolvePhenology('rosehip', 'dog_rose')).toMatchObject({
+  expect(plant('rosehip', 'dog_rose')).toMatchObject({
     blooming: { start: 5, end: 7 },
     harvest: { start: 9, end: 11 },
   });
 });
 
 it('treats cultivar harvest null as clearing inherited species harvest', () => {
-  expect(resolvePhenology('rosehip', 'ornamental')).toMatchObject({
+  const ornamental = plant('rosehip', 'ornamental');
+  expect(ornamental).toMatchObject({
     blooming: { start: 5, end: 10 },
   });
-  expect(resolvePhenology('rosehip', 'ornamental').harvest).toBeUndefined();
-  expect(phenologySummaryForPlant('rosehip', 'ornamental')).toBe('Bloom May–Oct');
-  expect(resolveGuildCalendarPeriod(resolvePhenology('rosehip', 'ornamental'))).toEqual({
+  expect(ornamental.harvest).toBeUndefined();
+  expect(formatPhenologySummary(ornamental)).toBe('Bloom May–Oct');
+  expect(resolveGuildCalendarPeriod(ornamental)).toEqual({
     start: 5,
     end: 10,
   });
 });
 
 it('treats cultivar blooming null as clearing inherited species blooming', () => {
-  const species: CatalogSpecies = {
-    id: 'x',
-    name: 'X',
-    defaultIconId: 'seedling',
-    functions: [],
-    layers: [],
-    cultivars: [],
-    blooming: { start: 1, end: 2 },
-    harvest: { start: 6, end: 7 },
-  };
-  const cultivar: CatalogCultivar = {
-    id: 'c',
-    name: 'C',
-    blooming: null,
-  };
-  expect(mergeSpeciesCultivarPhenology(species, cultivar)).toEqual({
+  const cultivar = { id: 'c', name: 'C', blooming: null };
+  expect(mergeSpeciesCultivarPhenology(getSpecies('apple')!, cultivar)).toEqual({
     blooming: undefined,
-    harvest: { start: 6, end: 7 },
+    harvest: { start: 8, end: 10 },
   });
 });
 
 it('returns empty phenology for unknown species id', () => {
-  expect(resolvePhenology('not_a_real_id', null)).toEqual({});
+  expect(plant('not_a_real_id')).toMatchObject({
+    blooming: undefined,
+    harvest: undefined,
+  });
 });
 
 it('summarizes phenology for guild display', () => {
@@ -86,11 +77,11 @@ it('summarizes phenology for guild display', () => {
       harvest: { start: 7, end: 8 },
     }),
   ).toBe('Bloom May–Jun · Harvest Jul–Aug');
-  expect(phenologySummaryForPlant('basil', null)).toBe('Bloom Jul–Sep');
+  expect(formatPhenologySummary(plant('basil'))).toBe('Bloom Jul–Sep');
 });
 
 it('returns null summary when catalog entry has no phenology', () => {
-  expect(phenologySummaryForPlant('banana', null)).toBeNull();
+  expect(formatPhenologySummary(plant('banana'))).toBeNull();
 });
 
 it('detects months inside inclusive and wrapped periods', () => {
@@ -115,8 +106,8 @@ it('resolves guild calendar to harvest when present else bloom', () => {
 });
 
 it('uses the bloom calendar for sterile snowball viburnum', () => {
-  const phenology = resolvePhenology('viburnum', 'snowball');
-  expect(phenology).toEqual({
+  const phenology = plant('viburnum', 'snowball');
+  expect(phenology).toMatchObject({
     blooming: { start: 4, end: 5 },
     harvest: undefined,
   });
@@ -126,7 +117,7 @@ it('uses the bloom calendar for sterile snowball viburnum', () => {
 it('includes autumn harvests for primocane raspberries without extending summer cultivars', () => {
   expect(
     ['heritage', 'fall_gold', 'tulameen'].map((cultivarId) => {
-      const phenology = resolvePhenology('raspberry', cultivarId);
+      const phenology = plant('raspberry', cultivarId);
       return { cultivarId, period: resolveGuildCalendarPeriod(phenology) };
     }),
   ).toEqual([

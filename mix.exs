@@ -4,7 +4,7 @@ defmodule Permaplanner.MixProject do
   def project do
     [
       app: :permaplanner,
-      version: "0.41.12",
+      version: "0.42.0",
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
       listeners: [Phoenix.CodeReloader],
@@ -47,6 +47,7 @@ defmodule Permaplanner.MixProject do
       {:bcrypt_elixir, "~> 4.0"},
       {:nimble_totp, "~> 1.0"},
       {:eqrcode, "~> 0.3"},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:phoenix_live_reload, "~> 1.7", only: :dev},
       {:lazy_html, "~> 0.1.17", only: :test}
     ]

@@ -132,7 +132,11 @@ const createPlantedGuild = () => {
       ],
     ],
   ]);
-  garden.addCatalogPlantToGuild(guild.id, 'apple', 'granny_smith');
+  garden.addPlantToGuild(guild.id, {
+    kind: 'catalog',
+    speciesId: 'apple',
+    cultivarId: 'granny_smith',
+  });
   const thing = guild.plants[0]!;
   garden.setPlantPlacement(guild.id, thing.id, { x: 20, y: 20, width: 16 });
   return { garden, guild, thing };

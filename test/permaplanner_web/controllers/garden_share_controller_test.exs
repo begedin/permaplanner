@@ -5,7 +5,7 @@ defmodule PermaplannerWeb.GardenShareControllerTest do
   alias Permaplanner.Gardens
 
   setup %{conn: conn} do
-    user = registered_user!()
+    user = registered_user!("share@example.com")
     token = Accounts.generate_user_session_token(user)
 
     conn =
@@ -187,13 +187,5 @@ defmodule PermaplannerWeb.GardenShareControllerTest do
     share_id = Ecto.UUID.generate()
 
     assert build_conn() |> get("/share/#{share_id}.xml") |> response(404) == "Not Found"
-  end
-
-  defp registered_user!(email \\ "share@example.com") do
-    {:ok, user} = Accounts.register_user(%{email: email, password: "valid_password_12"})
-    {:ok, totp} = Accounts.totp_setup_for_user(user)
-    code = NimbleTOTP.verification_code(Base.decode32!(totp.secret, padding: false))
-    {:ok, user, _} = Accounts.confirm_totp_registration(user, code)
-    user
   end
 end

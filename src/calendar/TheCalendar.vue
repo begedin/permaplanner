@@ -24,7 +24,7 @@
     layout: { type: 'spring', stiffness: 400, damping: 38 },
   } as const;
 
-  const { selectedSpeciesId, selectSpecies } = useCalendarSelection();
+  const { selectedSpeciesId, selectedSpeciesRow, selectSpecies } = useCalendarSelection();
   const { searchQuery, speciesRows, filteredSpeciesRows, hasSearchQuery } = storeToRefs(
     useCalendarSearchStore(),
   );
@@ -36,10 +36,6 @@
   );
   const isMdUp = useMediaQuery('(min-width: 768px)');
   const showMobileDetail = computed(() => Boolean(selectedSpeciesId.value));
-
-  const selectedSpeciesRow = computed(() =>
-    speciesRows.value.find((row) => row.speciesId === selectedSpeciesId.value),
-  );
 
   const asideMotionStyle = computed((): Record<string, string> => {
     if (!isMdUp.value) {

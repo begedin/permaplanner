@@ -4,7 +4,7 @@ import type { Guild, UserPlant } from './gardenTypes';
 import type { Observation } from '@/observations/observations';
 import type { OnboardingState } from '@/map/onboardingTypes';
 
-export const GARDEN_DOCUMENT_VERSION = 12 as const;
+export const GARDEN_DOCUMENT_VERSION = 13 as const;
 
 export type ScaleUnit = 'unspecified' | 'm' | 'ft' | 'cm' | 'in' | 'yd';
 export const SCALE_UNITS: { value: ScaleUnit; label: string }[] = [

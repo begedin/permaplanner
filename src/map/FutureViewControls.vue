@@ -26,7 +26,7 @@
       .flatMap((g) => g.plants.filter(hasPlantPlacement)),
   );
   const hasYearEstimate = computed(() =>
-    placed.value.some((plant) => future.profiles.get(plant.plantId)?.maturityYears),
+    placed.value.some((plant) => future.projectedWidthM(plant, 1) !== undefined),
   );
   const missingWidth = computed(
     () =>
@@ -104,9 +104,9 @@
             clump.
           </p>
           <p>
-            Year views estimate canopy growth for trees and shrubs. Each year adds the
-            mature width divided by the published years to maturity, up to the mature
-            width. Site, pruning and rootstock affect actual size.
+            Year views need a mature width and years to maturity. Each year adds the
+            mature width divided by the years to maturity, up to the mature width. Site,
+            pruning and rootstock affect actual size.
           </p>
         </div>
       </div>

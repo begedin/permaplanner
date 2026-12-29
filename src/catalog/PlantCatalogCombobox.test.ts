@@ -1,62 +1,34 @@
+import '@/testing/vitestPlantCatalog';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/vue';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import {
-  buildCatalogPickGroups,
-  catalogPickForSpeciesCultivar,
+  buildGardenPicks,
+  catalogGroups,
+  catalogPick,
   defaultCatalogPick,
+  type PlantPickGroup,
 } from './catalogPlantPick';
+import { resolveUserPlant } from './resolvePlant';
 import PlantCatalogCombobox from './PlantCatalogCombobox.vue';
-import { plantCatalog } from './plantCatalog';
-
-vi.mock(import('@/data/plantCatalog.json'), async (importOriginal) => {
-  const catalog = await importOriginal();
-  const species = catalog.default.species.filter(({ id }) =>
-    ['unknown', 'apple', 'comfrey'].includes(id),
-  );
-  return { ...catalog, species, default: { species } };
-});
 
 afterEach(cleanup);
 
-const knownSpecies = () => plantCatalog.species.filter((s) => s.id !== 'unknown');
-
-const defaultPick = () => defaultCatalogPick(knownSpecies())!;
-
-const comfreyPick = () =>
-  catalogPickForSpeciesCultivar(buildCatalogPickGroups(knownSpecies()), 'comfrey', null)!;
-
-const openList = async (wrapper: ReturnType<typeof render>) => {
-  await fireEvent.click(await wrapper.findByRole('button', { name: 'Open plant list' }));
+const openList = async (groups: PlantPickGroup[] = catalogGroups) => {
+  const wrapper = render(PlantCatalogCombobox, {
+    props: { groups, modelValue: defaultCatalogPick },
+  });
+  await fireEvent.click(await wrapper.findByRole('button', { name: /Open plant list/ }));
+  return wrapper;
 };
 
-it('emits the first catalog pick when modelValue is null', () => {
+it('shows the supplied label and placeholder without selecting a plant', async () => {
   const onUpdate = vi.fn();
-  render(PlantCatalogCombobox, {
-    props: {
-      modelValue: null,
-      'onUpdate:modelValue': onUpdate,
-    },
-  });
-  expect(onUpdate).toHaveBeenCalledWith(defaultPick());
-});
-
-it('does not replace a valid modelValue on mount', () => {
-  const onUpdate = vi.fn();
-  const pick = comfreyPick();
-  render(PlantCatalogCombobox, {
-    props: {
-      modelValue: pick,
-      'onUpdate:modelValue': onUpdate,
-    },
-  });
-  expect(onUpdate).not.toHaveBeenCalled();
-});
-
-it('forwards label and placeholder to the combobox input', async () => {
   const wrapper = render(PlantCatalogCombobox, {
     props: {
-      modelValue: defaultPick(),
+      groups: catalogGroups,
+      modelValue: null,
+      'onUpdate:modelValue': onUpdate,
       label: 'Pick a plant',
       placeholder: 'Type to filter…',
     },
@@ -65,65 +37,55 @@ it('forwards label and placeholder to the combobox input', async () => {
     expect(wrapper.getByText('Pick a plant')).toBeVisible();
     expect(wrapper.getByPlaceholderText('Type to filter…')).toBeVisible();
   });
+  expect(onUpdate).not.toHaveBeenCalled();
 });
 
-it('lists catalog species groups and cultivar rows when open', async () => {
-  const wrapper = render(PlantCatalogCombobox, {
-    props: { modelValue: defaultPick() },
-  });
-  await openList(wrapper);
+it('searches plant names without matching the Your garden heading', async () => {
+  const plant = {
+    id: 'p',
+    speciesId: 'unknown',
+    cultivarId: null,
+    speciesOverride: { name: 'Winter shrub' },
+  };
+  const { guildGroups } = buildGardenPicks(
+    [plant],
+    () => resolveUserPlant(plant),
+    new Map(),
+  );
+  const wrapper = await openList(guildGroups);
+  const input = wrapper.getByRole('combobox');
+  await fireEvent.update(input, 'winter');
+  expect(wrapper.getByRole('option', { name: 'Winter shrub' })).toBeVisible();
+  await fireEvent.update(input, 'garden');
+  expect(wrapper.getByText('No matches')).toBeVisible();
+});
+
+it('groups cultivars by species and filters by Latin and common names', async () => {
+  const wrapper = await openList();
   await waitFor(() => {
-    expect(wrapper.getByRole('listbox')).toHaveTextContent('Malus domestica');
-    expect(wrapper.getByRole('option', { name: 'Honeycrisp' })).toBeVisible();
+    const apple = wrapper.getByRole('group', { name: 'Apple (Malus domestica)' });
+    const honeycrisp = wrapper.getByRole('option', { name: 'Honeycrisp' });
+    expect(apple).toContainElement(honeycrisp);
+    expect(honeycrisp).toBeVisible();
   });
-});
-
-it('filters options by search query', async () => {
-  const wrapper = render(PlantCatalogCombobox, {
-    props: { modelValue: defaultPick() },
-  });
-  await openList(wrapper);
-  await fireEvent.update(wrapper.getByRole('combobox'), 'comfrey');
-  await waitFor(() => {
-    expect(wrapper.getByText(/Comfrey/)).toBeVisible();
-    expect(wrapper.queryByText(/Apple/)).not.toBeInTheDocument();
-  });
-});
-
-it('filters options by Latin species name', async () => {
-  const wrapper = render(PlantCatalogCombobox, {
-    props: { modelValue: defaultPick() },
-  });
-  await openList(wrapper);
-  await fireEvent.update(wrapper.getByRole('combobox'), 'malus domestica');
+  const input = wrapper.getByRole('combobox');
+  await fireEvent.update(input, 'malus domestica');
   await waitFor(() => {
     expect(wrapper.getByText(/Apple/)).toBeVisible();
     expect(wrapper.queryByText(/Comfrey/)).not.toBeInTheDocument();
   });
-});
-
-it('shows no matches when the query matches nothing', async () => {
-  const wrapper = render(PlantCatalogCombobox, {
-    props: { modelValue: defaultPick() },
-  });
-  await openList(wrapper);
-  await fireEvent.update(wrapper.getByRole('combobox'), 'zzz-no-plants-zzz');
-  await waitFor(() => {
-    expect(wrapper.getByText('No matches')).toBeVisible();
-  });
+  await fireEvent.update(input, 'apple fuji');
+  expect(wrapper.getByRole('option')).toHaveTextContent('Fuji');
 });
 
 it('clears the search query when modelValue changes', async () => {
-  const wrapper = render(PlantCatalogCombobox, {
-    props: { modelValue: defaultPick() },
-  });
-  await openList(wrapper);
+  const wrapper = await openList();
   await fireEvent.update(wrapper.getByRole('combobox'), 'comfrey');
   await waitFor(() => {
     expect(wrapper.getByText(/Comfrey/)).toBeVisible();
   });
 
-  const next = comfreyPick();
+  const next = catalogPick('comfrey', null)!;
   await wrapper.rerender({ modelValue: next });
 
   await waitFor(() => {

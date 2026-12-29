@@ -1,12 +1,10 @@
 import type { GardenThing, Plant } from './gardenTypes';
+import type { CatalogPhenology } from '@/catalog/plantCatalog';
 import {
-  getCultivar,
-  getSpecies,
-  mergeSpeciesCultivarPhenology,
-  plantCatalog,
-  type CatalogPhenology,
-} from '@/catalog/plantCatalog';
-import { plantDisplayLabel, plantSpeciesDisplayLabel } from '@/catalog/resolvePlant';
+  plantDisplayLabel,
+  plantSpeciesDisplayLabel,
+  speciesGroupId,
+} from '@/catalog/resolvePlant';
 
 export type PlantSeasonGroup = {
   resolved: Plant;
@@ -17,6 +15,9 @@ export type PlantSeasonGroup = {
   phenology: CatalogPhenology;
 };
 
+export const seasonCultivarId = (plant: Plant) =>
+  plant.cultivarId ?? (plant.cultivar ? `custom-${plant.id}` : null);
+
 export const groupPlantsForSeason = (
   things: readonly GardenThing[],
   resolvePlant: (id: string) => Plant,
@@ -26,19 +27,21 @@ export const groupPlantsForSeason = (
   for (const thing of things) {
     let group = byPlantId.get(thing.plantId);
     if (!group) {
-      const plant = resolvePlant(thing.plantId);
-      const catalogSpecies = getSpecies(plant.speciesId) ?? plantCatalog.species[0];
-      const catalogCultivar = plant.cultivarId
-        ? getCultivar(catalogSpecies, plant.cultivarId)
-        : undefined;
-      const resolved = {
-        ...plant,
-        name: plant.name.trim() || catalogSpecies.name,
-        cultivar: plant.cultivar?.trim() || catalogCultivar?.name || null,
-      };
+      const resolved = resolvePlant(thing.plantId);
+      if (resolved.unidentified) continue;
       const species = plantSpeciesDisplayLabel(resolved.name, resolved.nameLatin);
       const cultivar = resolved.cultivar ? plantDisplayLabel(resolved) : null;
-      const key = JSON.stringify([plant.speciesId, plant.cultivarId, species, cultivar]);
+      const { blooming, harvest } = resolved;
+      const key = JSON.stringify([
+        resolved.speciesId,
+        seasonCultivarId(resolved),
+        resolved.speciesId === 'unknown' ? speciesGroupId(resolved) : species,
+        cultivar,
+        blooming?.start,
+        blooming?.end,
+        harvest?.start,
+        harvest?.end,
+      ]);
       group = groups.get(key);
       if (!group) {
         group = {
@@ -49,7 +52,7 @@ export const groupPlantsForSeason = (
           get count() {
             return this.instances.length;
           },
-          phenology: mergeSpeciesCultivarPhenology(catalogSpecies, catalogCultivar),
+          phenology: { blooming, harvest },
         };
         groups.set(key, group);
       }

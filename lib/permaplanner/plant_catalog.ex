@@ -24,9 +24,16 @@ defmodule Permaplanner.PlantCatalog do
     cultivar = Enum.find(species["cultivars"], &(&1["id"] == plant["cultivarId"]))
     species_override = Map.get(plant, "speciesOverride", %{})
     cultivar_override = Map.get(plant, "cultivarOverride", %{})
+    growth = (cultivar && cultivar["growth"]) || species["growth"] || %{}
+
+    profile =
+      plant
+      |> Map.get("profile", %{})
+      |> Map.take(["blooming", "harvest", "spreadM", "maturityYears"])
 
     traits =
-      Map.take(species, ["functions", "layers", "blooming", "harvest"])
+      species
+      |> Map.take(["functions", "layers", "blooming", "harvest"])
       |> Map.put("iconId", species["defaultIconId"])
       |> Map.merge(Map.take(species_override, ["functions", "layers", "iconId"]))
       |> Map.merge(Map.take(cultivar || %{}, ["functions", "layers", "blooming", "harvest"]))
@@ -38,15 +45,27 @@ defmodule Permaplanner.PlantCatalog do
 
     traits
     |> Map.merge(Map.take(cultivar_override, ["functions", "layers", "iconId"]))
+    |> Map.merge(Map.take(growth, ["spreadM", "maturityYears"]))
+    |> Map.merge(profile)
     |> Map.merge(%{
       "id" => plant["id"],
       "speciesId" => plant["speciesId"],
       "cultivarId" => plant["cultivarId"],
-      "name" => Map.get(species_override, "name", species["name"]),
-      "cultivar" => Map.get(cultivar_override, "name", cultivar && cultivar["name"]),
+      "name" => display_name(species_override, species["name"]),
+      "cultivar" => display_name(cultivar_override, cultivar && cultivar["name"]),
       "nameLatin" => species["name_latin"],
       "cultivarLatin" => cultivar && cultivar["name_latin"]
     })
+  end
+
+  defp display_name(override, default) do
+    override
+    |> Map.get("name", "")
+    |> String.trim()
+    |> case do
+      "" -> default
+      name -> name
+    end
   end
 
   def search(query, offset, limit) do

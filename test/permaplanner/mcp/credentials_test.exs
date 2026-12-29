@@ -14,7 +14,7 @@ defmodule Permaplanner.MCP.CredentialsTest do
     Repo.update_all(Grant, set: [expires_at: expires_at])
 
     assert {:ok, %{expires_in: lifetime, access_token: access}} =
-             OAuth.exchange(refresh_params(tokens.refresh_token))
+             tokens.refresh_token |> refresh_params() |> OAuth.exchange()
 
     assert lifetime in 119..120
     credential = Repo.get_by!(Credential, token_hash: :crypto.hash(:sha256, access))
@@ -27,10 +27,10 @@ defmodule Permaplanner.MCP.CredentialsTest do
     tokens = tokens(user)
 
     assert {:ok, next} =
-             OAuth.exchange(refresh_params(tokens.refresh_token))
+             tokens.refresh_token |> refresh_params() |> OAuth.exchange()
 
     past = DateTime.add(DateTime.utc_now(), -1)
-    Repo.update_all(from(c in Credential, where: c.kind == :code), set: [expires_at: past])
+    from(c in Credential, where: c.kind == :code) |> Repo.update_all(set: [expires_at: past])
     assert {:ok, %{connections: 0, credentials: 1}} = Credentials.prune_expired()
 
     assert %Credential{consumed_at: used} =

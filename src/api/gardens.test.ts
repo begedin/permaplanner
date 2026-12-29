@@ -142,6 +142,11 @@ const splitDocument = {
 it.each([
   { filename: '.json', input: document, body: { document } },
   {
+    filename: 'Old.json',
+    input: { ...document, version: 12 },
+    body: { document, name: 'Old' },
+  },
+  {
     filename: 'Imported.JSON',
     input: splitDocument,
     body: { document, name: 'Imported' },
@@ -412,6 +417,17 @@ it('imports legacy placeholders as unplaced while preserving actual layouts and 
   });
   const current = {
     ...expected,
+    plants: [
+      {
+        ...document.plants[0],
+        profile: {
+          blooming: { start: 12, end: 2 },
+          harvest: null,
+          spreadM: 1.25,
+          maturityYears: 5,
+        },
+      },
+    ],
     guilds: [{ ...expected.guilds[0], plants: [{ ...instances[0], placed: true }] }],
   };
   await importJsonText(buildLocalPlanJsonText(current as GardenDocument));

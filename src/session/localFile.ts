@@ -175,6 +175,14 @@ export const importGardenDocument = async (
       })),
     };
   }
+  if (
+    document &&
+    typeof document === 'object' &&
+    'version' in document &&
+    document.version === 12
+  ) {
+    document = { ...document, version: 13 };
+  }
   return gardensApi.importGardenDocument({ document, name: opts?.name });
 };
 

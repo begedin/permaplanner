@@ -83,10 +83,24 @@ defmodule Permaplanner.Gardens.Document do
     is_binary(plant["id"]) and is_binary(plant["speciesId"]) and
       (is_nil(plant["cultivarId"]) or is_binary(plant["cultivarId"])) and
       optional?(plant, "speciesOverride", &override?/1) and
-      optional?(plant, "cultivarOverride", &override?/1)
+      optional?(plant, "cultivarOverride", &override?/1) and
+      optional?(plant, "profile", &profile?/1)
   end
 
   defp plant?(_), do: false
+
+  defp profile?(profile) when is_map(profile) do
+    optional?(profile, "blooming", &period?/1) and
+      optional?(profile, "harvest", &period?/1) and
+      optional?(profile, "spreadM", &(is_number(&1) and &1 > 0)) and
+      optional?(profile, "maturityYears", &(is_number(&1) and &1 > 0))
+  end
+
+  defp profile?(_), do: false
+
+  defp period?(nil), do: true
+  defp period?(%{"start" => first, "end" => last}), do: first in 1..12 and last in 1..12
+  defp period?(_), do: false
 
   defp override?(override) when is_map(override) do
     optional?(override, "name", &is_binary/1) and

@@ -5,7 +5,7 @@ defmodule PermaplannerWeb.LegacyImportControllerTest do
   alias Permaplanner.Gardens
 
   setup %{conn: conn} do
-    user = registered_user!()
+    user = registered_user!("import@example.com")
     token = Accounts.generate_user_session_token(user)
 
     %{conn: init_test_session(conn, %{"user_token" => token}), user: user}
@@ -26,8 +26,12 @@ defmodule PermaplannerWeb.LegacyImportControllerTest do
   end
 
   test "rejects an imported background above the image size limit", %{conn: conn, user: user} do
-    image = "data:image/png;base64," <> Base.encode64(:binary.copy(<<0>>, 3_000_001))
-    document = Map.put(Gardens.default_document(), "backgroundImage", image)
+    encoded = <<0>> |> :binary.copy(3_000_001) |> Base.encode64()
+
+    document =
+      Gardens.default_document()
+      |> Map.put("backgroundImage", "data:image/png;base64," <> encoded)
+
     conn = post(conn, "/api/legacy-import/local", %{"document" => document})
     assert %{"error" => "image_too_large"} = json_response(conn, 413)
     assert Gardens.list_gardens(user) == []
@@ -51,15 +55,5 @@ defmodule PermaplannerWeb.LegacyImportControllerTest do
     document = Map.put(Gardens.default_document(), "plants", [nil])
     conn = post(conn, "/api/legacy-import/local", %{"document" => document})
     assert %{"error" => "invalid_document"} = json_response(conn, 422)
-  end
-
-  defp registered_user! do
-    {:ok, user} =
-      Accounts.register_user(%{email: "import@example.com", password: "valid_password_12"})
-
-    {:ok, totp} = Accounts.totp_setup_for_user(user)
-    code = NimbleTOTP.verification_code(Base.decode32!(totp.secret, padding: false))
-    {:ok, user, _} = Accounts.confirm_totp_registration(user, code)
-    user
   end
 end

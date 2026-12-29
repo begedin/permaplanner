@@ -152,15 +152,15 @@ defmodule PermaplannerWeb.OAuthControllerTest do
   test "rejects expired codes, access tokens and refresh tokens", %{user: user} do
     params = code_params(user)
     past = DateTime.add(DateTime.utc_now(), -3600)
-    Repo.update_all(from(c in Credential, where: c.kind == :code), set: [expires_at: past])
+    from(c in Credential, where: c.kind == :code) |> Repo.update_all(set: [expires_at: past])
     assert {:error, "invalid_grant"} = OAuth.exchange(params)
     tokens = tokens(user)
-    Repo.update_all(from(c in Credential, where: c.kind == :access), set: [expires_at: past])
+    from(c in Credential, where: c.kind == :access) |> Repo.update_all(set: [expires_at: past])
     refute OAuth.user_for_token(tokens.access_token)
     Repo.update_all(Grant, set: [expires_at: past])
 
     assert {:error, "invalid_grant"} =
-             OAuth.exchange(refresh_params(tokens.refresh_token))
+             tokens.refresh_token |> refresh_params() |> OAuth.exchange()
   end
 
   test "confidential clients must authenticate and management revocation is user-scoped", %{

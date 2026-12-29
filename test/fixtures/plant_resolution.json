@@ -18,7 +18,9 @@
       "functions": [],
       "layers": ["overstory"],
       "blooming": null,
-      "harvest": null
+      "harvest": null,
+      "spreadM": 6,
+      "maturityYears": 35
     }
   },
   {
@@ -46,16 +48,19 @@
       "functions": ["edible"],
       "layers": ["shrub", "understory"],
       "blooming": null,
-      "harvest": null
+      "harvest": null,
+      "spreadM": 2,
+      "maturityYears": 35
     }
   },
   {
-    "name": "final overrides preserve empty arrays and names",
+    "name": "blank names use catalog defaults and empty arrays clear traits",
     "plant": {
       "id": "p1",
       "speciesId": "lawsons_cypress",
       "cultivarId": "ellwoodii",
       "speciesOverride": {
+        "name": "  ",
         "functions": ["edible"]
       },
       "cultivarOverride": {
@@ -70,14 +75,16 @@
       "speciesId": "lawsons_cypress",
       "cultivarId": "ellwoodii",
       "name": "Lawson's cypress",
-      "cultivar": "",
+      "cultivar": "Ellwoodii (Ellwood cypress)",
       "nameLatin": "Chamaecyparis lawsoniana",
       "cultivarLatin": null,
       "iconId": "flower",
       "functions": [],
       "layers": [],
       "blooming": null,
-      "harvest": null
+      "harvest": null,
+      "spreadM": 2,
+      "maturityYears": 35
     }
   },
   {
@@ -102,7 +109,9 @@
       "functions": [],
       "layers": ["overstory"],
       "blooming": null,
-      "harvest": null
+      "harvest": null,
+      "spreadM": 6,
+      "maturityYears": 35
     }
   },
   {
@@ -152,7 +161,8 @@
       "harvest": {
         "start": 10,
         "end": 11
-      }
+      },
+      "spreadM": 3.25
     }
   },
   {
@@ -177,7 +187,8 @@
         "start": 6,
         "end": 6
       },
-      "harvest": null
+      "harvest": null,
+      "spreadM": 3.25
     }
   },
   {
@@ -202,7 +213,43 @@
         "start": 5,
         "end": 9
       },
-      "harvest": null
+      "harvest": null,
+      "spreadM": 0.3
+    }
+  },
+  {
+    "name": "local cultivar inherits the species bloom and supplies its own growth",
+    "plant": {
+      "id": "local",
+      "speciesId": "kiwi",
+      "cultivarId": null,
+      "cultivarOverride": {
+        "name": "Local"
+      },
+      "profile": {
+        "harvest": null,
+        "spreadM": 2.4,
+        "maturityYears": 7
+      }
+    },
+    "expected": {
+      "id": "local",
+      "speciesId": "kiwi",
+      "cultivarId": null,
+      "name": "Kiwi",
+      "cultivar": "Local",
+      "nameLatin": "Actinidia deliciosa",
+      "cultivarLatin": null,
+      "iconId": "kiwi",
+      "functions": ["edible", "pollinator_attractor"],
+      "layers": ["vine"],
+      "blooming": {
+        "start": 6,
+        "end": 6
+      },
+      "harvest": null,
+      "spreadM": 2.4,
+      "maturityYears": 7
     }
   }
 ]

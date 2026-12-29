@@ -13,13 +13,15 @@ defmodule PermaplannerWeb.AuthControllerTest do
         "password" => @password
       })
 
-    assert %{"totp" => %{"uri" => uri, "secret" => secret, "qrSvg" => qr_svg}} = json_response(conn, 201)
+    assert %{"totp" => %{"uri" => uri, "secret" => secret, "qrSvg" => qr_svg}} =
+             json_response(conn, 201)
+
     assert uri =~ "otpauth://"
     assert secret != ""
     assert qr_svg =~ "<svg"
 
     user = Accounts.get_user_by_email("user@example.com")
-  code = NimbleTOTP.verification_code(Base.decode32!(secret, padding: false))
+    code = totp_code(secret)
 
     conn =
       build_conn()
@@ -94,7 +96,7 @@ defmodule PermaplannerWeb.AuthControllerTest do
     assert secret != ""
     assert qr_svg =~ "<svg"
 
-    code = NimbleTOTP.verification_code(Base.decode32!(secret, padding: false))
+    code = totp_code(secret)
 
     conn =
       build_conn()
@@ -102,7 +104,10 @@ defmodule PermaplannerWeb.AuthControllerTest do
       |> Plug.Conn.put_session("pending_user_id", user.id)
       |> post("/api/auth/login/totp", %{"code" => code})
 
-    assert %{"user" => %{"email" => "setup@example.com", "totpConfirmed" => true}, "recoveryCodes" => codes} =
+    assert %{
+             "user" => %{"email" => "setup@example.com", "totpConfirmed" => true},
+             "recoveryCodes" => codes
+           } =
              json_response(conn, 200)
 
     assert length(codes) == 8
@@ -110,6 +115,6 @@ defmodule PermaplannerWeb.AuthControllerTest do
 
   defp totp_code_for(%User{} = user) do
     {:ok, totp} = Accounts.totp_setup_for_user(user)
-    NimbleTOTP.verification_code(Base.decode32!(totp.secret, padding: false))
+    totp_code(totp.secret)
   end
 end

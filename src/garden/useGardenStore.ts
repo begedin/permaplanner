@@ -14,19 +14,21 @@ import {
   type GardenThing,
   type MulchLevel,
   type Plant,
+  type PlantSelection,
   type UserPlant,
 } from './gardenTypes';
 import type { GrowthPhase, PlantVigor } from '@/plants/guildPlantInstanceStatus';
 import { groupPlantsForSeason } from './plantSeasonGroups';
-import { plantCatalog } from '@/catalog/plantCatalog';
+import { catalogKey } from '@/catalog/plantCatalog';
 import { confirmGuildDeletion } from '@/guilds/confirmGuildDeletion';
 import { pathBounds } from '@/map/guildPathBounds';
 import { cloneGuildPath, joinPaths, type GuildPath } from '@/map/guildPathClip';
-import { plantDisplayLabel, resolveUserPlant } from '@/catalog/resolvePlant';
+import { plantDisplayLabel, plantOrigin, resolveUserPlant } from '@/catalog/resolvePlant';
 import { useGuildHover } from '@/guilds/useGuildHover';
 import { usePlanCommandHistory } from './usePlanCommandHistory';
 
 const FALLBACK_PLANT: Plant = {
+  unidentified: true,
   id: '__fallback__',
   speciesId: 'unknown',
   cultivarId: null,
@@ -71,12 +73,25 @@ export const useGardenStore = defineStore('garden', () => {
   const plantsById = computed(() => {
     const m: Record<string, Plant> = {};
     for (const up of plants.value) {
-      m[up.id] = resolveUserPlant(up, plantCatalog);
+      m[up.id] = resolveUserPlant(up);
     }
     return m;
   });
 
   const resolvedPlant = (id: string): Plant => plantsById.value[id] ?? FALLBACK_PLANT;
+
+  const catalogLinks = computed(() => {
+    const byPlantId = new Map<string, string>();
+    const reusable = new Map<string, string>();
+    for (const plant of plants.value) {
+      const origin = plantOrigin(plant);
+      if (origin !== 'catalog' && origin !== 'customized') continue;
+      const key = catalogKey(plant.speciesId, plant.cultivarId);
+      byPlantId.set(plant.id, key);
+      if (origin === 'catalog' && !reusable.has(key)) reusable.set(key, plant.id);
+    }
+    return { byPlantId, reusable };
+  });
 
   const removeGuildWithoutConfirm = (id: string) => {
     guilds.value = guilds.value.filter((g) => g.id !== id);
@@ -134,43 +149,32 @@ export const useGardenStore = defineStore('garden', () => {
     });
   };
 
-  const findOrCreateUserPlantId = (
-    speciesId: string,
-    cultivarId: string | null,
-  ): string => {
-    const existing = plants.value.find((plant) =>
-      matchesCatalogPlant(plant, speciesId, cultivarId),
-    );
-    if (existing) {
-      return existing.id;
-    }
+  const resolvePlantId = (selection: PlantSelection) => {
+    if (selection.kind === 'saved') return plantsById.value[selection.plantId]?.id;
+    const { speciesId, cultivarId } = selection;
+    const existing = catalogLinks.value.reusable.get(catalogKey(speciesId, cultivarId));
+    if (existing !== undefined) return existing;
     const id = uuid();
     plants.value.push({ id, speciesId, cultivarId });
     return id;
   };
 
-  const pushPlantThingOntoGuild = (guildId: string, plantId: string) => {
-    const guild = guilds.value.find((g) => g.id === guildId);
-    if (!guild) {
-      return;
-    }
-    const rp = resolvedPlant(plantId);
-
-    guild.plants.push({
-      id: uuid(),
-      plantId,
-      x: 0,
-      y: 0,
-      width: 0,
-      height: 0,
-      placed: false,
-      nameOrCultivar: plantDisplayLabel(rp),
-    });
-  };
-
-  const addPlantToGuild = (guildId: string, plantId: string) => {
+  const addPlantToGuild = (guildId: string, selection: PlantSelection) => {
     commandHistory.runMutation(() => {
-      pushPlantThingOntoGuild(guildId, plantId);
+      const guild = guilds.value.find((g) => g.id === guildId);
+      if (!guild) return;
+      const plantId = resolvePlantId(selection);
+      if (plantId === undefined) return;
+      guild.plants.push({
+        id: uuid(),
+        plantId,
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+        placed: false,
+        nameOrCultivar: plantDisplayLabel(resolvedPlant(plantId)),
+      });
     });
   };
 
@@ -317,40 +321,26 @@ export const useGardenStore = defineStore('garden', () => {
     });
   };
 
-  const addCatalogPlantToGuild = (
-    guildId: string,
-    speciesId: string,
-    cultivarId: string | null,
-  ) => {
-    commandHistory.runMutation(() => {
-      const plantId = findOrCreateUserPlantId(speciesId, cultivarId);
-      pushPlantThingOntoGuild(guildId, plantId);
-    });
-  };
-
-  const replaceGuildThingsWithCatalogPlant = (
+  const replaceGuildPlants = (
     guildId: string,
     thingIds: string[],
-    speciesId: string,
-    cultivarId: string | null,
+    selection: PlantSelection,
   ) => {
     commandHistory.runMutation(() => {
-      const plantId = findOrCreateUserPlantId(speciesId, cultivarId);
       const guild = guilds.value.find((g) => g.id === guildId);
-      if (!guild) {
-        return;
-      }
+      if (!guild) return;
+      const targets = new Set(thingIds);
+      const plantId = resolvePlantId(selection);
+      if (plantId === undefined) return;
       const label = plantDisplayLabel(resolvedPlant(plantId));
-      for (const thingId of thingIds) {
-        const thing = guild.plants.find((t) => t.id === thingId);
-        if (thing) {
-          if (
-            !matchesCatalogPlant(plantsById.value[thing.plantId], speciesId, cultivarId)
-          )
-            delete thing.matureSpreadM;
-          thing.plantId = plantId;
-          thing.nameOrCultivar = label;
-        }
+      const catalog = catalogLinks.value.byPlantId;
+      const nextKey = catalog.get(plantId);
+      for (const thing of guild.plants) {
+        if (!targets.has(thing.id) || thing.plantId === plantId) continue;
+        if (!nextKey || catalog.get(thing.plantId) !== nextKey)
+          delete thing.matureSpreadM;
+        thing.plantId = plantId;
+        thing.nameOrCultivar = label;
       }
     });
   };
@@ -393,6 +383,7 @@ export const useGardenStore = defineStore('garden', () => {
     plantIsUsed,
     removePlant,
     plantsById,
+    catalogPlantIds: computed(() => readonly(catalogLinks.value.reusable)),
     resolvedPlant,
     seasonGroups: computed(() =>
       groupPlantsForSeason(
@@ -412,8 +403,7 @@ export const useGardenStore = defineStore('garden', () => {
     setMatureSpread,
     removePlantPlacement,
     addPlantToGuild,
-    addCatalogPlantToGuild,
-    replaceGuildThingsWithCatalogPlant,
+    replaceGuildPlants,
     updateGuildName,
     observations: computed(() => readonly(observations.value)),
     recordObservation,

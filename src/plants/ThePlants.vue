@@ -1,17 +1,17 @@
 <script setup lang="ts">
-  import type { DeepReadonly } from 'vue';
   import { computed, ref } from 'vue';
   import { v4 as uuidV4 } from 'uuid';
   import {
-    buildCatalogPickGroups,
-    catalogPickForSpeciesCultivar,
+    buildGardenPicks,
+    catalogGroups,
+    catalogPick,
     defaultCatalogPick,
-    type CatalogPlantPick,
+    type PlantPick,
   } from '@/catalog/catalogPlantPick';
   import { useGardenStore } from '@/garden/useGardenStore';
   import type { PlantOverrideFields, UserPlant } from '@/garden/gardenTypes';
-  import { getSpecies, plantCatalog } from '@/catalog/plantCatalog';
-  import { resolveUserPlant } from '@/catalog/resolvePlant';
+  import { catalogPlantDetails } from '@/catalog/plantCatalog';
+  import { isUnidentified, plantOrigin, resolveUserPlant } from '@/catalog/resolvePlant';
   import { PLANT_ICON_IDS } from './plantIcons/iconIds';
   import PlantCatalogCombobox from '@/catalog/PlantCatalogCombobox.vue';
   import AppPageHeader from '@/AppPageHeader.vue';
@@ -19,40 +19,31 @@
   import UiIcon from '@/ui/uiIcons/UiIcon.vue';
   import PlantFunctions from './PlantFunctions.vue';
   import PlantLayers from './PlantLayers.vue';
+  import PlantProfileFields from './PlantProfileFields.vue';
+  import GardenSaveButton from '@/session/GardenSaveButton.vue';
 
   const garden = useGardenStore();
 
-  const plantRowLabel = (plant: DeepReadonly<UserPlant>): string => {
-    const resolved = resolveUserPlant(plant, plantCatalog);
-    return resolved.cultivar || resolved.name;
-  };
-
-  const knownSpecies = computed(() =>
-    plantCatalog.species.filter((s) => s.id !== 'unknown'),
-  );
-
-  const makeNewUserPlant = (): UserPlant => {
-    const pick = defaultCatalogPick(knownSpecies.value);
-    if (!pick) {
-      throw new Error('Plant catalog has no species');
-    }
-    return {
-      id: uuidV4(),
-      speciesId: pick.speciesId,
-      cultivarId: pick.cultivarId,
-    };
-  };
-
-  const catalogInput = ref<InstanceType<typeof PlantCatalogCombobox> | null>(null);
+  const makeNewUserPlant = (): UserPlant => ({
+    id: uuidV4(),
+    speciesId: defaultCatalogPick.selection.speciesId,
+    cultivarId: null,
+  });
 
   const plantInEditing = ref<UserPlant>(makeNewUserPlant());
-
-  const resolvedPreview = computed(() =>
-    resolveUserPlant(plantInEditing.value, plantCatalog),
+  const defaults = computed(() =>
+    resolveUserPlant({ ...plantInEditing.value, profile: undefined }),
   );
+
+  const resolvedPreview = computed(() => resolveUserPlant(plantInEditing.value));
 
   const savedPlant = computed(() =>
     garden.plants.find((p) => p.id === plantInEditing.value.id),
+  );
+  const independent = computed(
+    () =>
+      plantInEditing.value.speciesId === 'unknown' &&
+      (!savedPlant.value || !isUnidentified(savedPlant.value)),
   );
 
   const setOverride = (
@@ -67,20 +58,14 @@
   };
 
   const editingCatalogPick = computed({
-    get: (): CatalogPlantPick => {
-      const groups = buildCatalogPickGroups(knownSpecies.value);
-      const hit = catalogPickForSpeciesCultivar(
-        groups,
-        plantInEditing.value.speciesId,
-        plantInEditing.value.cultivarId ?? null,
-      );
-      const fallback = defaultCatalogPick(knownSpecies.value);
-      return hit ?? fallback!;
-    },
-    set: (pick: CatalogPlantPick | null) => {
+    get: () =>
+      catalogPick(plantInEditing.value.speciesId, plantInEditing.value.cultivarId) ??
+      null,
+    set: (option: PlantPick | null) => {
+      const pick = option?.selection;
       const plant = plantInEditing.value;
       if (
-        !pick ||
+        pick?.kind !== 'catalog' ||
         (plant.speciesId === pick.speciesId && plant.cultivarId === pick.cultivarId)
       ) {
         return;
@@ -106,9 +91,7 @@
     value: NonNullable<PlantOverrideFields[K]>,
   ) => {
     const plant = plantInEditing.value;
-    const cultivar = getSpecies(plant.speciesId)?.cultivars.find(
-      (row) => row.id === plant.cultivarId,
-    );
+    const { cultivar } = catalogPlantDetails(plant);
     const catalogField = field === 'iconId' ? 'defaultIconId' : field;
     const slot =
       plant.cultivarOverride?.[field] !== undefined ||
@@ -127,10 +110,19 @@
     setOverride(slot, { [field]: same ? undefined : value });
   };
 
-  const edit = (plant: DeepReadonly<UserPlant>) => {
-    plantInEditing.value = JSON.parse(JSON.stringify(plant));
-    void catalogInput.value?.focusAndSelect();
-  };
+  const gardenPicks = computed(() =>
+    buildGardenPicks(garden.plants, garden.resolvedPlant, garden.catalogPlantIds),
+  );
+  const savedListOpen = ref(false);
+  const selectedPlant = computed({
+    get: () => gardenPicks.value.byId.get(plantInEditing.value.id)?.saved ?? null,
+    set: (option: PlantPick | null) => {
+      const pick = option?.selection;
+      if (pick?.kind !== 'saved') return;
+      const plant = garden.plants.find((p) => p.id === pick.plantId);
+      if (plant) plantInEditing.value = JSON.parse(JSON.stringify(plant));
+    },
+  });
 
   const isNew = computed(() => !savedPlant.value);
 
@@ -150,84 +142,117 @@
       <template #breadcrumb>
         <h1 class="text-lg font-medium text-ink-800">Plants</h1>
       </template>
+      <GardenSaveButton />
     </AppPageHeader>
-    <div
-      class="paper-card p-4 grid grid-flow-col items-start gap-8 flex-1 min-h-0 overflow-auto"
+    <form
+      class="paper-card p-4 pb-16 scroll-pb-16 grid grid-cols-1 lg:grid-cols-[minmax(12rem,1fr)_minmax(16rem,1fr)_minmax(22rem,1.4fr)] items-start gap-5 flex-1 min-h-0 overflow-auto"
+      @submit.prevent="garden.savePlant(plantInEditing)"
     >
-      <div class="flex flex-col gap-1">
-        <div
-          v-for="plant in garden.plants"
-          :key="plant.id"
-          role="button"
-          class="selectable-row"
-          :class="{ 'selectable-row-active': plant.id === plantInEditing.id }"
-          :aria-current="plant.id === plantInEditing.id ? 'true' : undefined"
-          :title="resolveUserPlant(plant, plantCatalog).name"
-          :aria-label="resolveUserPlant(plant, plantCatalog).name"
-          @click="edit(plant)"
+      <section
+        class="flex min-w-0 flex-col gap-3"
+        aria-labelledby="garden-plants"
+      >
+        <h2
+          id="garden-plants"
+          class="text-ink-800 font-medium"
         >
-          <PlantIcon
-            class="w-7 h-7"
-            :plant="resolveUserPlant(plant, plantCatalog)"
-          />
-          <span class="w-28 truncate text-left">{{ plantRowLabel(plant) }}</span>
+          Garden plants
+        </h2>
+        <!-- Closing the list can enable Delete before the browser sends the click. -->
+        <div
+          v-if="garden.plants.length"
+          class="flex items-center gap-1"
+          @touchstart.self="savedListOpen && $event.preventDefault()"
+        >
+          <div class="min-w-0 flex-1">
+            <PlantCatalogCombobox
+              v-model="selectedPlant"
+              :groups="gardenPicks.savedGroups"
+              open-label="Open saved plant list"
+              label="Saved garden plant"
+              placeholder="Search garden plants…"
+              @open-change="savedListOpen = $event"
+            />
+          </div>
           <button
+            v-if="savedPlant && selectedPlant"
             type="button"
             class="btn-danger p-1 rounded-lg text-xs flex items-center justify-center"
-            aria-label="Delete plant"
-            :disabled="garden.plantIsUsed(plant.id)"
+            :class="{ 'pointer-events-none': savedListOpen }"
+            :aria-label="`Delete plant ${selectedPlant.inputLabel}`"
+            :disabled="savedListOpen || garden.plantIsUsed(savedPlant.id)"
             :title="
-              garden.plantIsUsed(plant.id)
+              garden.plantIsUsed(savedPlant.id)
                 ? 'Remove this plant from its guilds before deleting it.'
-                : 'Delete plant'
+                : `Delete plant ${selectedPlant.inputLabel}`
             "
-            @click="garden.removePlant(plant.id)"
+            @click="
+              garden.removePlant(savedPlant.id) && (plantInEditing = makeNewUserPlant())
+            "
           >
             <UiIcon name="trash" />
           </button>
         </div>
+        <p
+          v-else
+          class="text-sm text-ink-600"
+        >
+          No saved plants yet.
+        </p>
         <button
           type="button"
           class="selectable-row"
-          :class="{ 'selectable-row-active': isNew }"
-          :aria-current="isNew ? 'true' : undefined"
+          :class="{ 'selectable-row-active': isNew && !independent }"
+          :aria-current="isNew && !independent ? 'true' : undefined"
           @click="plantInEditing = makeNewUserPlant()"
         >
           <UiIcon
             name="add"
             class="size-7"
           />
-          <span class="w-28 truncate text-left">{{ isNew ? 'New plant' : 'New' }}</span>
+          <span>New from catalog</span>
         </button>
-      </div>
+        <button
+          type="button"
+          class="selectable-row"
+          :aria-current="isNew && independent ? 'true' : undefined"
+          :class="{ 'selectable-row-active': isNew && independent }"
+          @click="
+            plantInEditing = { id: uuidV4(), speciesId: 'unknown', cultivarId: null }
+          "
+        >
+          <UiIcon
+            name="add"
+            class="size-7"
+          />New custom species
+        </button>
+      </section>
 
-      <div class="flex flex-col gap-3 min-w-[200px]">
-        <h2 class="text-ink-800 font-medium">Catalog</h2>
+      <div class="flex flex-col gap-3 min-w-0">
+        <h2 class="text-ink-800 font-medium">
+          {{ independent ? 'Custom species' : 'Catalog' }}
+        </h2>
         <PlantCatalogCombobox
-          ref="catalogInput"
+          v-if="!independent"
           v-model="editingCatalogPick"
+          :groups="catalogGroups"
           label="Catalog species and cultivar"
         />
-      </div>
-
-      <div class="flex flex-col gap-2 p-2 max-w-md">
-        <div class="flex flex-row items-center gap-2">
-          <PlantIcon
-            class="w-14 h-14 shrink-0 border border-parchment-300/55 rounded-xl"
-            :plant="resolvedPreview"
-          />
-          <p class="text-sm text-ink-600">
-            Preview merges catalog → your species overrides → cultivar → your cultivar
-            overrides.
-          </p>
-        </div>
-
+        <p
+          v-if="!independent"
+          class="text-sm text-ink-600"
+        >
+          For a missing cultivar, select the default species and enter a cultivar name.
+        </p>
         <label class="flex flex-col gap-1">
-          <span class="text-ink-800">Custom species name (optional)</span>
+          <span class="text-ink-800">{{
+            independent ? 'Species name' : 'Custom species name (optional)'
+          }}</span>
           <input
             v-model.trim="customSpeciesName"
             class="p-1 input-soft text-ink-800"
-            placeholder="Uses catalog name if empty"
+            :placeholder="independent ? 'Enter a name' : 'Uses catalog name if empty'"
+            :required="independent"
           />
         </label>
         <label class="flex flex-col gap-1">
@@ -235,9 +260,28 @@
           <input
             v-model.trim="customCultivarName"
             class="p-1 input-soft text-ink-800"
-            placeholder="Uses catalog cultivar if empty"
+            :placeholder="independent ? 'Optional' : 'Uses catalog cultivar if empty'"
           />
         </label>
+
+        <PlantProfileFields
+          :key="plantInEditing.id"
+          v-model="plantInEditing.profile"
+          :defaults="defaults"
+        />
+      </div>
+
+      <div class="flex flex-col gap-2 max-w-md min-w-0">
+        <div class="flex flex-row items-center gap-2">
+          <PlantIcon
+            class="w-14 h-14 shrink-0 border border-parchment-300/55 rounded-xl"
+            :plant="resolvedPreview"
+          />
+          <p class="text-sm text-ink-600">
+            {{ resolvedPreview.cultivar || resolvedPreview.name }} ·
+            {{ plantOrigin(plantInEditing) }}
+          </p>
+        </div>
 
         <div class="flex flex-col gap-1">
           <span class="text-ink-800">Icon</span>
@@ -274,12 +318,13 @@
         />
 
         <button
+          type="submit"
           class="px-3 py-1.5 btn-soft-muted btn-soft-sm text-sm"
-          @click="garden.savePlant(plantInEditing)"
+          :disabled="independent && !customSpeciesName.trim()"
         >
-          {{ isNew ? 'Create' : 'Save' }}
+          {{ isNew ? 'Create' : 'Apply changes' }}
         </button>
       </div>
-    </div>
+    </form>
   </div>
 </template>

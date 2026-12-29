@@ -200,69 +200,130 @@ it('removeGuildThings removes by id set', () => {
   expect(usePlanStateStore().state.guilds[0]!.plants).toEqual([a]);
 });
 
-it('addCatalogPlantToGuild creates an unplaced individual', () => {
+it('adds an unplaced catalog individual separately from a local cultivar', () => {
   const store = useGardenStore();
-  usePlanStateStore().state.guilds = [
-    { id: 'g1', path: [], name: 'Bed', plants: [], mulchLevel: 1 },
-  ];
-  usePlanStateStore().state.plants = [];
+  const guild = store.createGuild();
+  const local = {
+    id: 'local',
+    speciesId: 'comfrey',
+    cultivarId: null,
+    cultivarOverride: { name: 'Local' },
+  };
+  usePlanStateStore().state.plants = [local];
 
-  store.addCatalogPlantToGuild('g1', 'comfrey', null);
-
-  expect(usePlanStateStore().state.plants).toMatchObject([
-    { speciesId: 'comfrey', cultivarId: null },
-  ]);
-  expect(usePlanStateStore().state.guilds[0]!.plants).toHaveLength(1);
-  expect(usePlanStateStore().state.guilds[0]!.plants[0]).toMatchObject({
-    plantId: usePlanStateStore().state.plants[0]!.id,
-    width: 0,
-    height: 0,
+  store.addPlantToGuild(guild.id, {
+    kind: 'catalog',
+    speciesId: 'comfrey',
+    cultivarId: null,
   });
+
+  expect(store.plants).toEqual([
+    local,
+    { id: expect.any(String), speciesId: 'comfrey', cultivarId: null },
+  ]);
+  expect(guild.plants).toMatchObject([
+    { plantId: store.plants[1].id, placed: false, width: 0, height: 0 },
+  ]);
 });
 
-it('replaceGuildThingsWithCatalogPlant retargets things and preserves geometry', () => {
-  const store = useGardenStore();
+it('reuses the first unmodified cultivar and keeps nursery widths across its profiles', () => {
+  const garden = useGardenStore();
+  const guild = garden.createGuild();
+  const apple = { speciesId: 'apple', cultivarId: 'fuji' };
   usePlanStateStore().state.plants = [
-    { id: 'plant', speciesId: 'comfrey', cultivarId: null },
+    { ...apple, id: 'no-layers', speciesOverride: { layers: [] } },
+    { ...apple, id: 'no-harvest', profile: { harvest: null } },
+    {
+      ...apple,
+      id: 'inherited',
+      speciesOverride: {},
+      cultivarOverride: { name: ' ' },
+      profile: {},
+    },
+    { ...apple, id: 'copy' },
   ];
-  const thing = {
-    id: 't1',
-    plantId: 'plant',
+  garden.addPlantToGuild(guild.id, { kind: 'saved', plantId: 'no-harvest' });
+  const tree = guild.plants[0];
+  garden.setMatureSpread(guild.id, tree.id, 2.7);
+  garden.replaceGuildPlants(guild.id, [tree.id], { kind: 'catalog', ...apple });
+  expect(tree).toMatchObject({ plantId: 'inherited', matureSpreadM: 2.7 });
+  garden.replaceGuildPlants(guild.id, [tree.id], { kind: 'saved', plantId: 'no-layers' });
+  expect(tree).toMatchObject({ plantId: 'no-layers', matureSpreadM: 2.7 });
+});
+
+it('replaces a guild plant and preserves its geometry', () => {
+  const store = useGardenStore();
+  const guild = store.createGuild();
+  store.addPlantToGuild(guild.id, {
+    kind: 'catalog',
+    speciesId: 'comfrey',
+    cultivarId: null,
+  });
+  const [thing] = guild.plants;
+  store.setPlantPlacement(guild.id, thing.id, { x: 12, y: 34, width: 20 });
+  const placed = { ...thing };
+  store.setMatureSpread(guild.id, thing.id, 0.6);
+  expect(thing).toMatchObject({
     x: 12,
     y: 34,
     width: 20,
     height: 20,
-    nameOrCultivar: 'Comfrey',
-  };
-  usePlanStateStore().state.guilds = [
-    {
-      id: 'g1',
-      path: [],
-      name: 'Bed',
-      plants: [{ ...thing, matureSpreadM: 0.6 }],
-      mulchLevel: 1,
-    },
-  ];
+    matureSpreadM: 0.6,
+  });
 
-  store.replaceGuildThingsWithCatalogPlant('g1', ['t1'], 'basil', 'genovese');
+  store.replaceGuildPlants(guild.id, [thing.id], {
+    kind: 'catalog',
+    speciesId: 'basil',
+    cultivarId: 'genovese',
+  });
 
-  const basil = usePlanStateStore().state.plants.find(
-    (p) => p.speciesId === 'basil' && p.cultivarId === 'genovese',
-  );
-  expect(usePlanStateStore().state.guilds[0]!.plants).toEqual([
-    {
-      ...thing,
-      plantId: basil!.id,
-      nameOrCultivar: 'Genovese',
-    },
+  const [, basil] = store.plants;
+  expect(basil).toMatchObject({ speciesId: 'basil', cultivarId: 'genovese' });
+  expect(guild.plants).toEqual([
+    { ...placed, plantId: basil.id, nameOrCultivar: 'Genovese' },
   ]);
 });
+
+it.each(['unknown', 'apple'])(
+  'resets the nursery width only when the saved %s plant changes',
+  (speciesId) => {
+    const garden = useGardenStore();
+    const { id } = garden.createGuild();
+    for (const name of ['Early', 'Late']) {
+      garden.savePlant({
+        id: name,
+        speciesId,
+        cultivarId: null,
+        ...(speciesId === 'unknown'
+          ? { speciesOverride: { name } }
+          : { cultivarOverride: { name } }),
+      });
+    }
+    const early = { kind: 'saved', plantId: 'Early' } as const;
+    garden.addPlantToGuild(id, early);
+    const thing = garden.guilds[0].plants[0];
+    garden.setMatureSpread(id, thing.id, 1.5);
+    garden.replaceGuildPlants(id, [thing.id], early);
+    expect(thing.matureSpreadM).toBe(1.5);
+    garden.replaceGuildPlants(id, [thing.id], { kind: 'saved', plantId: 'Late' });
+    expect(thing.plantId).toBe('Late');
+    expect(thing.matureSpreadM).toBeUndefined();
+    usePlanCommandHistory().undo();
+    expect(garden.guilds[0].plants).toMatchObject([
+      { plantId: 'Early', matureSpreadM: 1.5 },
+    ]);
+  },
+);
 
 it('clears nursery widths for each instance of a changed cultivar in one undo step', () => {
   const garden = useGardenStore();
   const guilds = [garden.createGuild(), garden.createGuild()];
   for (const guild of guilds) {
-    garden.addCatalogPlantToGuild(guild.id, 'apple', 'granny_smith');
+    garden.addPlantToGuild(guild.id, {
+      kind: 'catalog',
+      speciesId: 'apple',
+      cultivarId: 'granny_smith',
+    });
     garden.setMatureSpread(guild.id, guild.plants[0]!.id, 2.7);
   }
   const renamed = {
@@ -450,7 +511,11 @@ it('keeps referenced plants and makes unused plant deletion undoable', () => {
 const createGuildWithPlant = () => {
   const store = useGardenStore();
   const guild = store.createGuild();
-  store.addCatalogPlantToGuild(guild.id, 'apple', null);
+  store.addPlantToGuild(guild.id, {
+    kind: 'catalog',
+    speciesId: 'apple',
+    cultivarId: null,
+  });
   const thing = store.guilds[0]!.plants[0]!;
   return { store, guild, thing };
 };

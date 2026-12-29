@@ -142,12 +142,11 @@ defmodule Permaplanner.MCP.OAuth do
   def connections(user) do
     now = DateTime.utc_now()
 
-    Repo.all(
-      from(g in Grant,
-        where: g.user_id == ^user.id and not is_nil(g.activated_at) and g.expires_at > ^now,
-        order_by: [desc: g.inserted_at]
-      )
+    from(g in Grant,
+      where: g.user_id == ^user.id and not is_nil(g.activated_at) and g.expires_at > ^now,
+      order_by: [desc: g.inserted_at]
     )
+    |> Repo.all()
   end
 
   def revoke_connection(user, id) do

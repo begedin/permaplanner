@@ -19,6 +19,8 @@ defmodule Permaplanner.Gardens.DocumentMigrationTest do
 
   @observations_migration Permaplanner.Repo.Migrations.ConvertGardenNotesToObservations
   @observations_version 20_261_126_130_524
+  @profiles_migration Permaplanner.Repo.Migrations.AddCustomPlantProfiles
+  @profiles_version 20_261_228_122_431
 
   for {version, module} <- [
         {@version, @migration},
@@ -27,10 +29,15 @@ defmodule Permaplanner.Gardens.DocumentMigrationTest do
         {@feature_version, @feature_migration},
         {@paths_version, @paths_migration},
         {@placement_version, @placement_migration},
-        {@observations_version, @observations_migration}
+        {@observations_version, @observations_migration},
+        {@profiles_version, @profiles_migration}
       ],
       not Code.ensure_loaded?(module) do
-    [file] = Path.wildcard(Path.expand("../../../priv/repo/migrations/#{version}_*.exs", __DIR__))
+    [file] =
+      "../../../priv/repo/migrations/#{version}_*.exs"
+      |> Path.expand(__DIR__)
+      |> Path.wildcard()
+
     Code.require_file(file)
   end
 
@@ -89,10 +96,7 @@ defmodule Permaplanner.Gardens.DocumentMigrationTest do
       |> Map.put("landmarks", [])
       |> put_in(["mapScale", "unit"], "unspecified")
 
-    assert [[^expected, 6, 3, ^timestamp]] =
-             Repo.query!(
-               "SELECT document, file_version, sync_revision, updated_at FROM #{schema}.gardens"
-             ).rows
+    assert {^expected, 6, 3, ^timestamp} = saved_garden(schema)
 
     assert :ok =
              Ecto.Migrator.up(Repo, @border_version, @border_migration,
@@ -102,10 +106,7 @@ defmodule Permaplanner.Gardens.DocumentMigrationTest do
 
     bordered = expected |> Map.put("version", 7) |> Map.put("plotBorder", [])
 
-    assert [[^bordered, 7, 3, ^timestamp]] =
-             Repo.query!(
-               "SELECT document, file_version, sync_revision, updated_at FROM #{schema}.gardens"
-             ).rows
+    assert {^bordered, 7, 3, ^timestamp} = saved_garden(schema)
 
     assert :ok =
              Ecto.Migrator.down(Repo, @border_version, @border_migration,
@@ -113,17 +114,11 @@ defmodule Permaplanner.Gardens.DocumentMigrationTest do
                log: false
              )
 
-    assert [[^expected, 6, 3, ^timestamp]] =
-             Repo.query!(
-               "SELECT document, file_version, sync_revision, updated_at FROM #{schema}.gardens"
-             ).rows
+    assert {^expected, 6, 3, ^timestamp} = saved_garden(schema)
 
     assert :ok = Ecto.Migrator.down(Repo, @version, @migration, prefix: schema, log: false)
 
-    assert [[^document, 5, 3, ^timestamp]] =
-             Repo.query!(
-               "SELECT document, file_version, sync_revision, updated_at FROM #{schema}.gardens"
-             ).rows
+    assert {^document, 5, 3, ^timestamp} = saved_garden(schema)
   end
 
   # Slow integration exception: real migration DDL and the Node geometry converter
@@ -140,7 +135,7 @@ defmodule Permaplanner.Gardens.DocumentMigrationTest do
     end
 
     outer = square.(0, 0, 30)
-    hole = Enum.reverse(square.(10, 10, 10))
+    hole = square.(10, 10, 10) |> Enum.reverse()
 
     touching_hole =
       Enum.map([{30, 30}, {26, 24}, {24, 26}, {30, 30}], fn {x, y} -> %{"x" => x, "y" => y} end)
@@ -174,10 +169,7 @@ defmodule Permaplanner.Gardens.DocumentMigrationTest do
         %{"id" => "degenerate", "path" => []}
       ])
 
-    assert [[^expected, 8, 3, ^timestamp]] =
-             Repo.query!(
-               "SELECT document, file_version, sync_revision, updated_at FROM #{schema}.gardens"
-             ).rows
+    assert {^expected, 8, 3, ^timestamp} = saved_garden(schema)
 
     assert :ok =
              Ecto.Migrator.down(Repo, @guild_version, @guild_migration,
@@ -197,7 +189,9 @@ defmodule Permaplanner.Gardens.DocumentMigrationTest do
     timestamp: timestamp
   } do
     cases =
-      File.read!(Path.expand("../../fixtures/guild-boundaries-v8.json", __DIR__))
+      "../../fixtures/guild-boundaries-v8.json"
+      |> Path.expand(__DIR__)
+      |> File.read!()
       |> Jason.decode!()
 
     old =
@@ -219,10 +213,7 @@ defmodule Permaplanner.Gardens.DocumentMigrationTest do
         Enum.map(cases, fn c -> %{"id" => c["name"], "path" => c["expected"]} end)
       )
 
-    assert [[^expected, 8, 3, ^timestamp]] =
-             Repo.query!(
-               "SELECT document, file_version, sync_revision, updated_at FROM #{schema}.gardens"
-             ).rows
+    assert {^expected, 8, 3, ^timestamp} = saved_garden(schema)
   end
 
   # Slow integration exception: real DDL/transactions and two Node invocations
@@ -302,13 +293,7 @@ defmodule Permaplanner.Gardens.DocumentMigrationTest do
       |> Map.put("landmarks", [Map.put(landmark, "path", [[rectangle]])])
       |> Map.put("plotBorder", [[border ++ [hd(border)]]])
 
-    assert [%{document: ^expected, file_version: 9, sync_revision: 3, updated_at: ^timestamp}] =
-             Repo.all(
-               from(g in "gardens",
-                 select: map(g, [:document, :file_version, :sync_revision, :updated_at])
-               ),
-               prefix: schema
-             )
+    assert {^expected, 9, 3, ^timestamp} = saved_garden(schema)
   end
 
   test "adds paths without changing existing data or revisions", %{
@@ -326,13 +311,7 @@ defmodule Permaplanner.Gardens.DocumentMigrationTest do
 
     expected = old |> Map.put("version", 10) |> Map.put("paths", [])
 
-    assert [%{document: ^expected, file_version: 10, sync_revision: 3, updated_at: ^timestamp}] =
-             Repo.all(
-               from(g in "gardens",
-                 select: map(g, [:document, :file_version, :sync_revision, :updated_at])
-               ),
-               prefix: schema
-             )
+    assert {^expected, 10, 3, ^timestamp} = saved_garden(schema)
   end
 
   test "marks legacy placeholders unplaced without losing geometry, notes, or revisions", %{
@@ -371,13 +350,7 @@ defmodule Permaplanner.Gardens.DocumentMigrationTest do
     expected =
       old |> Map.put("version", 11) |> put_in(["guilds", Access.at(0), "plants"], expected_plants)
 
-    assert [%{document: ^expected, file_version: 11, sync_revision: 3, updated_at: ^timestamp}] =
-             Repo.all(
-               from(g in "gardens",
-                 select: map(g, [:document, :file_version, :sync_revision, :updated_at])
-               ),
-               prefix: schema
-             )
+    assert {^expected, 11, 3, ^timestamp} = saved_garden(schema)
   end
 
   test "replaces notes with observations dated on the migration day", %{
@@ -402,11 +375,7 @@ defmodule Permaplanner.Gardens.DocumentMigrationTest do
                log: false
              )
 
-    [{saved, 12, 3, ^timestamp}] =
-      Repo.all(
-        from(g in "gardens", select: {g.document, g.file_version, g.sync_revision, g.updated_at}),
-        prefix: schema
-      )
+    {saved, 12, 3, ^timestamp} = saved_garden(schema)
 
     today = Date.to_iso8601(Date.utc_today())
 
@@ -433,5 +402,20 @@ defmodule Permaplanner.Gardens.DocumentMigrationTest do
 
     assert Map.drop(saved, ["version", "guilds", "observations"]) ==
              Map.drop(old, ["version", "guilds"])
+
+    assert :ok =
+             Ecto.Migrator.up(Repo, @profiles_version, @profiles_migration,
+               prefix: schema,
+               log: false
+             )
+
+    expected = Map.put(saved, "version", 13)
+
+    assert {^expected, 13, 3, ^timestamp} = saved_garden(schema)
+  end
+
+  defp saved_garden(schema) do
+    from(g in "gardens", select: {g.document, g.file_version, g.sync_revision, g.updated_at})
+    |> Repo.one!(prefix: schema)
   end
 end

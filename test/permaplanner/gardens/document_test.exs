@@ -28,7 +28,19 @@ defmodule Permaplanner.Gardens.DocumentTest do
     document =
       Gardens.default_document()
       |> Map.put("landmarks", [landmark])
-      |> Map.put("plants", [%{"id" => "p1", "speciesId" => "unknown", "cultivarId" => nil}])
+      |> Map.put("plants", [
+        %{
+          "id" => "p1",
+          "speciesId" => "unknown",
+          "cultivarId" => nil,
+          "profile" => %{
+            "blooming" => %{"start" => 12, "end" => 2},
+            "harvest" => nil,
+            "spreadM" => 1.5,
+            "maturityYears" => 3
+          }
+        }
+      ])
       |> Map.put("guilds", [
         %{
           "id" => "g1",
@@ -54,11 +66,19 @@ defmodule Permaplanner.Gardens.DocumentTest do
     assert {:ok, ^document, :unchanged} = Document.prepare(document)
 
     [guild] = document["guilds"]
+    [plant] = guild["plants"]
 
     entry = %{"id" => "entry", "type" => "note", "date" => "2026-02-05", "text" => "First frost"}
 
     invalid_documents = [
       nil,
+      put_in(document, ["plants", Access.at(0), "profile", "blooming", "start"], 0),
+      put_in(document, ["plants", Access.at(0), "profile", "harvest"], %{
+        "start" => 1,
+        "end" => 13
+      }),
+      put_in(document, ["plants", Access.at(0), "profile", "spreadM"], -1),
+      put_in(document, ["plants", Access.at(0), "profile", "maturityYears"], 0),
       document
       |> Map.put("observations", [entry])
       |> put_in(["guilds", Access.at(0), "observations"], [entry]),
@@ -70,11 +90,7 @@ defmodule Permaplanner.Gardens.DocumentTest do
       Map.put(document, "guilds", [guild, Map.put(guild, "id", "other")]),
       Map.put(document, "plants", document["plants"] ++ document["plants"]),
       Map.put(document, "guilds", document["guilds"] ++ document["guilds"]),
-      put_in(
-        document,
-        ["guilds", Access.at(0), "plants"],
-        List.duplicate(hd(hd(document["guilds"])["plants"]), 2)
-      ),
+      put_in(document, ["guilds", Access.at(0), "plants"], [plant, plant]),
       put_in(document, ["guilds", Access.at(0), "plants", Access.at(0), "plantId"], "missing"),
       put_in(document, ["guilds", Access.at(0), "plants", Access.at(0), "placed"], "true"),
       put_in(document, ["guilds", Access.at(0), "plants", Access.at(0), "height"], 8),
@@ -108,7 +124,9 @@ defmodule Permaplanner.Gardens.DocumentTest do
     document = Gardens.default_document()
     with_image = Map.put(document, "backgroundImage", "data:image/png;base64,aW1hZ2U=")
     assert {:ok, ^document, {:set, "image/png", "image"}} = Document.prepare(with_image)
-    assert {:ok, ^document, :clear} = Document.prepare(Map.put(document, "backgroundImage", nil))
+
+    assert {:ok, ^document, :clear} =
+             document |> Map.put("backgroundImage", nil) |> Document.prepare()
   end
 
   test "plot borders may be absent or have nonzero area in either winding direction" do
@@ -119,7 +137,7 @@ defmodule Permaplanner.Gardens.DocumentTest do
           [[triangle ++ [hd(triangle)]]],
           [[Enum.reverse(triangle) ++ [List.last(triangle)]]]
         ] do
-      document = Map.put(Gardens.default_document(), "plotBorder", points)
+      document = Gardens.default_document() |> Map.put("plotBorder", points)
       assert {:ok, ^document, :unchanged} = Document.prepare(document)
     end
 
@@ -131,7 +149,7 @@ defmodule Permaplanner.Gardens.DocumentTest do
           [%{"x" => "10", "y" => 10} | triangle]
         ] do
       assert {:error, :invalid_document} =
-               Document.prepare(Map.put(Gardens.default_document(), "plotBorder", points))
+               Gardens.default_document() |> Map.put("plotBorder", points) |> Document.prepare()
     end
   end
 

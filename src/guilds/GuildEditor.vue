@@ -1,6 +1,6 @@
 <script lang="ts" setup>
   import { computed, ref, toRef } from 'vue';
-  import { phenologySummaryForPlant } from '@/catalog/plantCatalog';
+  import { formatPhenologySummary } from '@/catalog/plantCatalog';
   import {
     hasPlantPlacement,
     type GardenThing,
@@ -64,6 +64,7 @@
     displayedName,
     plantEditor,
     selectedPick,
+    gardenPicks,
     setEditingName,
     commitName,
     openAddPlantEditor,
@@ -109,31 +110,34 @@
     root: 6,
   } satisfies Record<GuildLayer, number>;
   const sortedGuildPlants = computed(() => {
-    const rows = groupedGuildPlants.value.map((row) => ({
-      ...row,
-      phenology: phenologySummaryForPlant(
-        row.representativeResolved.speciesId,
-        row.representativeResolved.cultivarId,
-      ),
-      singlePlant: row.count === 1 ? row.instances[0] : undefined,
-      individuals: row.instances.map((thing) => ({
-        thing,
-        latest: latestObservation(thing.observations),
-        placementStatus:
-          props.placingThingId === thing.id
-            ? PLACEMENT_STATUS.editing
-            : hasPlantPlacement(thing)
-              ? PLACEMENT_STATUS.placed
-              : PLACEMENT_STATUS.unplaced,
-      })),
-      layerRank: Math.min(
-        ...row.representativeResolved.layers.map((layer) => layerRank[layer]),
-        Object.keys(layerRank).length,
-      ),
-      layerLabels: [...row.representativeResolved.layers]
-        .sort((a, b) => layerRank[a] - layerRank[b])
-        .map((layer) => guildLayers.value[layer].label),
-    }));
+    const rows = groupedGuildPlants.value.map((row) => {
+      const detail = gardenPicks.value.byId.get(row.plantId)?.detail;
+      return {
+        ...row,
+        name: row.label,
+        detail,
+        label: detail ? `${row.label} · ${detail}` : row.label,
+        phenology: formatPhenologySummary(row.representativeResolved),
+        singlePlant: row.count === 1 ? row.instances[0] : undefined,
+        individuals: row.instances.map((thing) => ({
+          thing,
+          latest: latestObservation(thing.observations),
+          placementStatus:
+            props.placingThingId === thing.id
+              ? PLACEMENT_STATUS.editing
+              : hasPlantPlacement(thing)
+                ? PLACEMENT_STATUS.placed
+                : PLACEMENT_STATUS.unplaced,
+        })),
+        layerRank: Math.min(
+          ...row.representativeResolved.layers.map((layer) => layerRank[layer]),
+          Object.keys(layerRank).length,
+        ),
+        layerLabels: [...row.representativeResolved.layers]
+          .sort((a, b) => layerRank[a] - layerRank[b])
+          .map((layer) => guildLayers.value[layer].label),
+      };
+    });
     if (plantSort.value === 'layer') {
       rows.sort((a, b) => a.layerRank - b.layerRank);
     }
@@ -290,6 +294,7 @@
               <div class="min-w-0 flex-1">
                 <PlantCatalogCombobox
                   v-model="selectedPick"
+                  :groups="gardenPicks.guildGroups"
                   autofocus
                   @submit="onConfirmPlant"
                 />
@@ -340,11 +345,17 @@
                   :plant="row.representativeResolved"
                 />
                 <div class="min-w-0 flex-1 flex flex-col gap-0 text-left">
-                  <span class="truncate text-sm leading-tight">
+                  <span class="text-sm leading-tight wrap-anywhere">
                     <HighlightText
-                      :text="row.label"
+                      :text="row.name"
                       :query="searchQuery"
                     /><template v-if="row.count > 1"> ({{ row.count }}) </template>
+                  </span>
+                  <span
+                    v-if="row.detail"
+                    class="text-xs wrap-anywhere text-ink-600"
+                  >
+                    {{ row.detail }}
                   </span>
                   <span
                     v-if="plantSort === 'layer'"
@@ -389,7 +400,12 @@
                     title="Add one plant to bed"
                     aria-label="Add one plant to bed"
                     class="btn-icon bg-transparent hover:bg-sage-100 p-0.5 px-1"
-                    @click.stop="garden.addPlantToGuild(guildId, row.plantId)"
+                    @click.stop="
+                      garden.addPlantToGuild(guildId, {
+                        kind: 'saved',
+                        plantId: row.plantId,
+                      })
+                    "
                   >
                     <UiIcon name="add" />
                   </button>
@@ -558,6 +574,7 @@
             <div class="min-w-0 flex-1">
               <PlantCatalogCombobox
                 v-model="selectedPick"
+                :groups="gardenPicks.guildGroups"
                 @submit="onConfirmPlant"
               />
             </div>
