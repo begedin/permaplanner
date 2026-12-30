@@ -3,6 +3,8 @@ import {
   collectBrowserErrors,
   createNewPlanThroughGate,
   openNavTab,
+  openPlanSessionDrawer,
+  selectGardenFile,
 } from './helpers';
 import {
   createGrannySmiths,
@@ -409,9 +411,10 @@ for (const width of [1280, 390]) {
     },
   );
 
+  // Only a browser can verify the downloaded plan and the rendered canopy after import.
   layoutTest(
-    `links an imported cultivar with an obsolete ID at ${width}px`,
-    async ({ page }) => {
+    `links a retired cultivar and keeps the merged plants after import at ${width}px`,
+    async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 844 });
       const local = createLayoutPlant(
         {
@@ -424,11 +427,15 @@ for (const width of [1280, 390]) {
         'Granny Smth',
         { x: 25, y: 25, diameter: 10 },
       );
+      local.individuals[0].observations = [
+        { id: 'bud', date: '2026-03-11', type: 'note', text: 'First bud' },
+      ];
       await importLayoutGarden(page, [local, createGrannySmiths()]);
       await page.goto('/guilds/unmapped');
       await addPlantToGuild(page, 'Granny Smth', 'Apple (Malus domestica), Granny Smth');
       await openNavTab(page, 'Plants');
-      await page.getByRole('combobox', { name: 'Saved garden plant' }).fill('Smth');
+      const saved = page.getByRole('combobox', { name: 'Saved garden plant' });
+      await saved.fill('Smth');
       await page.getByRole('option', { name: /Granny Smth 2 plants/ }).click();
       await expect(
         page.getByRole('combobox', { name: 'Catalog species and cultivar' }),
@@ -451,11 +458,57 @@ for (const width of [1280, 390]) {
       await keep.uncheck();
       await expect(combined).toBeVisible();
       await page.getByRole('button', { name: 'Confirm catalog link' }).tap();
-      await expect(page.getByText('4 plants · catalog')).toBeVisible();
+      const merged = page.getByText('4 plants · catalog');
+      await expect(merged).toBeVisible();
       await page.keyboard.press('ControlOrMeta+z');
       await expect(page.getByText('2 plants · catalog')).toBeVisible();
       await page.keyboard.press('ControlOrMeta+Shift+z');
-      await expect(page.getByText('4 plants · catalog')).toBeVisible();
+      await expect(merged).toBeVisible();
+
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByRole('button', { name: 'Plan', exact: true }).waitFor();
+      await page.reload();
+      await expect(merged).toBeVisible();
+
+      await openPlanSessionDrawer(page);
+      const plan = page.getByRole('dialog', { name: 'Plan' });
+      const download = page.waitForEvent('download');
+      await plan.getByRole('button', { name: 'Export JSON' }).click();
+      const file = testInfo.outputPath('linked.json');
+      await (await download).saveAs(file);
+      await plan.getByRole('link', { name: 'Import JSON' }).click();
+      await selectGardenFile(page, file);
+      await openPlanSessionDrawer(page);
+      await expect(plan).toContainText('Garden: linked');
+      await page.keyboard.press('Escape');
+
+      await openNavTab(page, 'Plants');
+      await saved.fill('Granny Smith');
+      await expect(page.getByRole('listbox').getByRole('option')).toHaveText(
+        ['Granny Smith 4 plants · Orchard, Unmapped guild'],
+        { useInnerText: true },
+      );
+      await saved.press('Escape');
+
+      await openNavTab(page, 'Calendar');
+      const history = page.getByLabel('Observation history').getByRole('listitem');
+      await expect(history.filter({ hasText: 'First bud' })).toContainText(
+        'Granny Smith #1 · Orchard',
+      );
+      await page.getByRole('link', { name: 'Plant calendar' }).click();
+      const apple = page.getByRole('button', { name: /Apple .*1 cultivar · 4 plants/ });
+      await expect(apple.getByTitle(/Aug harvest: .*Granny Smith ×4/)).toBeVisible();
+
+      await page.goto('/guilds/bed/layout');
+      const map = page.getByLabel('Draw plant canopies');
+      await map.getByRole('button', { name: 'Select Granny Smith on layout' }).click();
+      await page.getByRole('button', { name: 'Map settings' }).click();
+      const slider = page.getByRole('slider', { name: 'Future view' });
+      await slider.press('End');
+      await expect(slider).toHaveValue('13');
+      await expect(slider).toHaveAttribute('aria-valuetext', 'Final');
+      await expect(page.getByText('Final', { exact: true })).toBeVisible();
+      await expect(map.locator('[data-map-measure]')).toHaveText('6 × 6 m · R 3 m');
     },
   );
 }

@@ -45,6 +45,7 @@ defmodule PermaplannerWeb.MCPControllerTest do
           "id" => "p1",
           "speciesId" => "lawsons_cypress",
           "cultivarId" => "ellwoodii",
+          "profile" => %{"spreadM" => 1.25, "maturityYears" => 8},
           "speciesOverride" => %{"name" => "My cypress", "layers" => ["overstory"]},
           "cultivarOverride" => %{"name" => "My Ellwoodii", "functions" => ["ground_cover"]}
         }
@@ -95,30 +96,24 @@ defmodule PermaplannerWeb.MCPControllerTest do
     {:ok, _} = Gardens.create_garden(user!(), %{"name" => "Private"})
     id = garden.id
 
-    assert %{
-             "result" => %{
-               "structuredContent" => %{"guilds" => [guild], "mapScale" => scale},
-               "content" => [%{"text" => text}]
-             }
-           } =
+    assert %{"result" => %{"structuredContent" => context, "content" => [%{"text" => text}]}} =
              tool(conn, "get_garden_context", %{"gardenId" => id})
 
+    assert Jason.decode!(text) == context
+    assert %{"guilds" => [guild], "plants" => [plant], "mapScale" => scale} = context
     assert scale == document["mapScale"]
 
     [saved_guild] = document["guilds"]
-    [saved_instance] = saved_guild["plants"]
-    assert [instance] = guild["plants"]
-    assert Map.delete(guild, "plants") == Map.delete(saved_guild, "plants")
-    assert Map.delete(instance, "plant") == saved_instance
+    assert guild == put_in(saved_guild, ["plants", Access.at!(0), "plant"], plant)
 
     assert %{
              "name" => "My cypress",
              "cultivar" => "My Ellwoodii",
+             "spreadM" => 1.25,
+             "maturityYears" => 8,
              "functions" => ["ground_cover"],
              "layers" => ["shrub", "understory"]
-           } = instance["plant"]
-
-    assert Jason.decode!(text)["guilds"] == [guild]
+           } = plant
 
     assert %{"result" => %{"structuredContent" => %{"guild" => ^guild}}} =
              tool(conn, "get_guild", %{"gardenId" => id, "guildId" => "g1"})

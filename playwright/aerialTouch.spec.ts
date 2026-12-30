@@ -80,7 +80,9 @@ test('pans over a landmark, moves it after a tap, and cancels an edit on pinch',
   const done = page.getByRole('button', { name: 'Done', exact: true });
   await expect(done).toBeHidden();
 
-  const shapeBox = (await landmark.boundingBox())!;
+  // The focus stroke can change the bounding box when the landmark is selected.
+  const topLeft = await pointOnShape(landmark, -0.5, -0.5);
+  const bottomRight = await pointOnShape(landmark, 0.5, 0.5);
   const center = await pointOnShape(landmark);
   const end = await swipe(center, 7, -2);
   const after = (await bed.boundingBox())!;
@@ -103,12 +105,8 @@ test('pans over a landmark, moves it after a tap, and cancels an edit on pinch',
   const undo = page.getByRole('button', { name: 'Undo', exact: true });
   await expect(undo).toBeDisabled();
   await swipe(end, -7, 2);
-  expect(await landmark.boundingBox()).toEqual({
-    x: expect.closeTo(shapeBox.x, 0),
-    y: expect.closeTo(shapeBox.y, 0),
-    width: expect.closeTo(shapeBox.width, 2),
-    height: expect.closeTo(shapeBox.height, 2),
-  });
+  expect(await pointOnShape(landmark, -0.5, -0.5)).toEqual(nearPoint(topLeft));
+  expect(await pointOnShape(landmark, 0.5, 0.5)).toEqual(nearPoint(bottomRight));
   await undo.tap();
   await expect(shed).toHaveAttribute('transform', original!);
 

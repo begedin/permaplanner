@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.45.1
+
+- [CHANGE] Added tests for merged plant profiles after garden export and import, and for custom growth values in connected apps.
+- [FIX] The aerial map test now checks landmark corners so the focus outline cannot cause a false failure on Linux.
+
 ## 0.45.0
 
 - [CHANGE] Link a custom species or cultivar to the catalog from Plants or Guilds. Preview the changes, choose which values to keep and confirm the link for all guilds. One undo reverses the link.

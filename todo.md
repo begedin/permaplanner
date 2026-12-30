@@ -1,11 +1,5 @@
 # PermaPlanner project tracker
 
-## Plants inventory and custom plants
-
-### Phase 5. Integration checks
-
-- [ ] Verify a missing species and a missing cultivar on desktop and phone. Use each in two guilds, link it to a catalog entry, undo and redo, save and reload, then export and import. Check labels, counts, Calendar, Future view, connected apps and observation history. Include an existing garden with customized plants.
-
 ## Observation drafts and sync
 
 - [ ] Save drafts and pending observations on the phone. Keep them when the grower switches apps or restarts the app. Show “Saved on this phone” until the server confirms the save, then show “Synced.”
