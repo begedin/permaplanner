@@ -1,28 +1,18 @@
 import { usePlanStateStore } from '@/garden/usePlanStateStore';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/vue';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { setActivePinia } from 'pinia';
-import { createTestingPinia } from '@pinia/testing';
-import { createRouter, createWebHistory } from 'vue-router';
+import { createPinia, setActivePinia } from 'pinia';
 
 import * as gardenSharesApi from '@/api/gardenShares';
 
 import PlanSessionPanel from './PlanSessionPanel.vue';
-import { seedAuthedTestSession } from '@/testing/authedTestSession';
-import { routeNames } from '@/router';
+import type { GardenSharePayload } from '@/sharing/gardenShareExport';
+import { createAuthedTestRouter } from '@/testing/authedTestSession';
+import { gardenThing } from '@/testing/gardenThing';
 import { useGardenSessionStore } from './useGardenSessionStore';
 import { useAuthStore } from '@/auth/useAuthStore';
 
 vi.mock('@/api/gardenShares');
-
-const router = createRouter({
-  history: createWebHistory(),
-  routes: [
-    { path: '/', component: { template: '<div />' } },
-    { path: '/import', name: routeNames.import, component: { template: '<div />' } },
-    { path: '/privacy', name: routeNames.privacy, component: { template: '<div />' } },
-  ],
-});
 
 const existingShare = {
   id: 'share-1',
@@ -31,62 +21,52 @@ const existingShare = {
 };
 
 const existingShareHref = `${window.location.origin}${existingShare.url}`;
-const existingShareJsonHref = `${existingShareHref}.json`;
 
 const writeText = vi.fn<typeof navigator.clipboard.writeText>();
 
-beforeEach(async () => {
-  setActivePinia(createTestingPinia({ createSpy: vi.fn, stubActions: false }));
-  seedAuthedTestSession();
+beforeEach(() => {
+  vi.clearAllMocks();
+  setActivePinia(createPinia());
   writeText.mockResolvedValue();
   Object.defineProperty(navigator, 'clipboard', {
     configurable: true,
     value: { writeText },
   });
   vi.mocked(gardenSharesApi.listGardenShares).mockResolvedValue([existingShare]);
-  vi.mocked(gardenSharesApi.createGardenShare).mockResolvedValue({
-    id: 'share-2',
-    url: '/share/share-2',
-    createdAt: '2026-06-15T11:00:00.000Z',
-  });
   vi.mocked(gardenSharesApi.revokeGardenShare).mockResolvedValue();
-  await router.push('/');
-  await router.isReady();
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
-const renderPanel = () => {
-  useGardenSessionStore().gardenId = 'g1';
-  useGardenSessionStore().gardenName = 'Backyard';
+const renderPanel = async () => {
+  const router = await createAuthedTestRouter();
+  const session = useGardenSessionStore();
+  session.gardenId = 'g1';
+  session.gardenName = 'Backyard';
   return render(PlanSessionPanel, { global: { plugins: [router] } });
 };
 
-it('lists existing share links for the active garden', async () => {
-  renderPanel();
+it('lists and revokes a share link for the active garden', async () => {
+  await renderPanel();
 
   await waitFor(() => {
     expect(screen.getByRole('link', { name: existingShareHref })).toBeVisible();
   });
   expect(gardenSharesApi.listGardenShares).toHaveBeenCalledWith('g1');
-});
-
-it('revokes a listed share link', async () => {
-  renderPanel();
 
   await fireEvent.click(
-    await screen.findByRole('button', { name: `Revoke share link ${existingShareHref}` }),
+    screen.getByRole('button', { name: `Revoke share link ${existingShareHref}` }),
   );
-
-  await waitFor(() => {
-    expect(gardenSharesApi.revokeGardenShare).toHaveBeenCalledWith('g1', 'share-1');
-  });
 
   await waitFor(() => {
     expect(
       screen.queryByRole('link', { name: existingShareHref }),
     ).not.toBeInTheDocument();
   });
+  expect(gardenSharesApi.revokeGardenShare).toHaveBeenCalledWith('g1', existingShare.id);
 });
 
 it('copies the current guild share JSON payload to the clipboard', async () => {
@@ -97,17 +77,12 @@ it('copies the current guild share JSON payload to the clipboard', async () => {
       path: [],
       mulchLevel: 3,
       observations: [
-        { id: 'North', type: 'note' as const, date: '2026-01-01', text: 'North bed' },
+        { id: 'North', type: 'note', date: '2026-01-01', text: 'North bed' },
       ],
       plants: [
         {
-          id: 'p1',
-          plantId: 'basil',
+          ...gardenThing('p1', 'basil'),
           nameOrCultivar: 'Thai Basil',
-          x: 0,
-          y: 0,
-          width: 1,
-          height: 1,
           growthPhase: 'young',
           vigor: 4,
         },
@@ -115,7 +90,7 @@ it('copies the current guild share JSON payload to the clipboard', async () => {
     },
   ];
 
-  renderPanel();
+  await renderPanel();
 
   await fireEvent.click(screen.getByRole('button', { name: 'Copy JSON' }));
 
@@ -123,11 +98,7 @@ it('copies the current guild share JSON payload to the clipboard', async () => {
     expect(writeText).toHaveBeenCalledTimes(1);
   });
 
-  const copied = JSON.parse(String(writeText.mock.calls[0]?.[0])) as {
-    gardenName: string;
-    guilds: unknown[];
-    summary: string;
-  };
+  const copied: GardenSharePayload = JSON.parse(String(writeText.mock.lastCall?.[0]));
 
   expect(copied).toMatchObject({
     gardenName: 'Backyard',
@@ -137,32 +108,22 @@ it('copies the current guild share JSON payload to the clipboard', async () => {
   expect(copied.summary).toContain('Thai Basil');
 });
 
-it('copies HTML and JSON share links to the clipboard', async () => {
-  renderPanel();
+it.each([
+  ['HTML', existingShareHref],
+  ['JSON', `${existingShareHref}.json`],
+])('copies the %s share link to the clipboard', async (kind, href) => {
+  await renderPanel();
 
   await fireEvent.click(
-    await screen.findByRole('button', {
-      name: `Copy HTML share link ${existingShareHref}`,
-    }),
+    await screen.findByRole('button', { name: `Copy ${kind} share link ${href}` }),
   );
 
-  await waitFor(() => {
-    expect(writeText).toHaveBeenCalledWith(existingShareHref);
-  });
-
-  await fireEvent.click(
-    await screen.findByRole('button', {
-      name: `Copy JSON share link ${existingShareJsonHref}`,
-    }),
-  );
-
-  await waitFor(() => {
-    expect(writeText).toHaveBeenCalledWith(existingShareJsonHref);
-  });
+  await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(href));
 });
 
 it('cancels sign out before changing the session when unsaved changes are kept', async () => {
-  renderPanel();
+  await renderPanel();
+  const logout = vi.spyOn(useAuthStore(), 'logout').mockResolvedValue();
   useGardenSessionStore().markSaved();
   usePlanStateStore().state.backgroundOpacity = 0.7;
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
@@ -170,21 +131,16 @@ it('cancels sign out before changing the session when unsaved changes are kept',
   await fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 
   expect(confirm).toHaveBeenCalledWith('You have unsaved changes. Leave without saving?');
-  expect(useAuthStore().logout).not.toHaveBeenCalled();
+  expect(logout).not.toHaveBeenCalled();
   expect(useGardenSessionStore().gardenId).toBe('g1');
-  confirm.mockRestore();
 });
 
 it('allows revoking another link while the first request is pending', async () => {
   const other = { ...existingShare, id: 'share-2', url: '/share/share-2' };
   vi.mocked(gardenSharesApi.listGardenShares).mockResolvedValue([existingShare, other]);
-  let finish!: () => void;
-  vi.mocked(gardenSharesApi.revokeGardenShare).mockReturnValue(
-    new Promise((resolve) => {
-      finish = resolve;
-    }),
-  );
-  renderPanel();
+  const pending = Promise.withResolvers<void>();
+  vi.mocked(gardenSharesApi.revokeGardenShare).mockReturnValue(pending.promise);
+  await renderPanel();
   const first = await screen.findByRole('button', {
     name: `Revoke share link ${existingShareHref}`,
   });
@@ -197,7 +153,7 @@ it('allows revoking another link while the first request is pending', async () =
   await fireEvent.click(second);
   expect(gardenSharesApi.revokeGardenShare).toHaveBeenCalledWith('g1', other.id);
   expect(second).toBeDisabled();
-  finish();
+  pending.resolve();
   await waitFor(() =>
     expect(screen.queryByRole('list', { name: 'Share links' })).not.toBeInTheDocument(),
   );

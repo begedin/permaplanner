@@ -15,7 +15,7 @@ Tap the green sprout icon on your home screen to open PermaPlanner in its own wi
 
 ### Toolchain
 
-The app icons use Git LFS. Install Git LFS and run `git lfs pull` in your checkout before the first build.
+The app icons and tip jar thumbnail use Git LFS. Install Git LFS and run `git lfs pull` in your checkout before the first build.
 
 Local development and CI use the Node.js, Elixir, and Erlang/OTP versions in [`.tool-versions`](.tool-versions). Keep `NODE_VERSION` and `ELIXIR_IMAGE` in the [Dockerfile](Dockerfile) in sync with these versions. When you update PostgreSQL, also update the service image in [CI](.github/workflows/ci.yml) and [Playwright](.github/workflows/playwright.yml).
 

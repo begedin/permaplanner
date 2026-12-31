@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.46.0
+
+- [CHANGE] You can leave a one-time €5 tip on Patreon from the Plan drawer or the sign-in and registration pages. PermaPlanner stays free. No subscription is required.
+
 ## 0.45.1
 
 - [CHANGE] Added tests for merged plant profiles after garden export and import, and for custom growth values in connected apps.

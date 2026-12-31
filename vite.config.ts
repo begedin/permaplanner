@@ -15,15 +15,19 @@ export default defineConfig({
   },
   plugins: [
     {
-      name: 'check-lfs-icons',
+      name: 'check-lfs-images',
       apply: 'build',
-      configResolved({ publicDir }) {
-        const icons = globSync(['favicon.ico', 'icons/*.{png,svg}'], { cwd: publicDir });
-        for (const icon of icons) {
-          const data = readFileSync(join(publicDir, icon), 'utf8');
+      configResolved({ root, publicDir }) {
+        const images = globSync([
+          join(publicDir, 'favicon.ico'),
+          join(publicDir, 'icons/*.{png,svg}'),
+          join(root, 'src/**/*.webp'),
+        ]);
+        for (const image of images) {
+          const data = readFileSync(image, 'utf8');
           if (data.startsWith('version https://git-lfs.github.com/spec/v1')) {
             throw new Error(
-              `${icon} is a Git LFS pointer. Run "git lfs pull" before building.`,
+              `${image} is a Git LFS pointer. Run "git lfs pull" before building.`,
             );
           }
         }

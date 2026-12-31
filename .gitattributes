@@ -1,3 +1,4 @@
 public/favicon.ico filter=lfs diff=lfs merge=lfs -text
 public/icons/*.png filter=lfs diff=lfs merge=lfs -text
 public/icons/*.svg filter=lfs diff=lfs merge=lfs -text
+src/session/tip-jar-seedling.webp filter=lfs diff=lfs merge=lfs -text

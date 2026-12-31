@@ -7,6 +7,10 @@ defmodule PermaplannerWeb.Plugs.SpaStaticTest do
     assert conn.resp_body == "console.log('app');\n"
     assert get_resp_header(conn, "content-type") == ["application/javascript; charset=utf-8"]
 
+    thumbnail = get(build_conn(), "/tip-jar-seedling.webp")
+    assert get_resp_header(thumbnail, "content-type") == ["image/webp"]
+    assert <<"RIFF", _::32, "WEBP", _::binary>> = response(thumbnail, 200)
+
     conn = build_conn() |> get("/missing-route")
     assert conn.status == 200
     assert conn.resp_body == "<!doctype html><title>Permaplanner</title>\n"

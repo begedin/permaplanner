@@ -87,7 +87,7 @@ defmodule PermaplannerWeb.Plugs.SpaStatic do
   defp content_type(path) do
     case :string.find(path, ".", :trailing) do
       "." <> ext when ext in ~w(html css json) -> MIME.type(ext) <> "; charset=utf-8"
-      "." <> ext when ext in ~w(webmanifest png svg woff2) -> MIME.type(ext)
+      "." <> ext when ext in ~w(webmanifest png svg webp woff2) -> MIME.type(ext)
       ".js" -> "application/javascript; charset=utf-8"
       ".ico" -> "image/x-icon"
       _ -> "application/octet-stream"

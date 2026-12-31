@@ -6,6 +6,7 @@
   import { exportActiveGardenJson } from './exportGardenJson';
   import { buildGardenShareJsonText } from '@/sharing/gardenShareExport';
   import PlanSaveStatus from './PlanSaveStatus.vue';
+  import TipJarLink from '@/TipJarLink.vue';
   import { useAuthStore } from '@/auth/useAuthStore';
   import { routeNames } from '@/router';
   import { useGardenSessionStore } from './useGardenSessionStore';
@@ -156,6 +157,25 @@
     </template>
 
     <div class="mt-auto flex flex-col gap-2 pt-4">
+      <section class="paper-card space-y-2 p-3">
+        <div class="flex items-center gap-3">
+          <img
+            src="./tip-jar-seedling.webp"
+            alt=""
+            width="320"
+            height="181"
+            class="w-24 rounded-lg"
+          />
+          <h2 class="font-serif font-semibold leading-tight text-ink-800">
+            Help PermaPlanner grow
+          </h2>
+        </div>
+        <p class="text-xs text-ink-700">
+          PermaPlanner is free to use. Your support helps cover development and hosting
+          costs.
+        </p>
+        <TipJarLink />
+      </section>
       <button
         type="button"
         class="btn-soft-muted btn-soft-sm w-full p-1.5 text-sm text-ink-800"

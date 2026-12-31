@@ -3,6 +3,7 @@
   import { useRouter } from 'vue-router';
 
   import TotpQrCode from './TotpQrCode.vue';
+  import TipJarLink from '@/TipJarLink.vue';
   import { useAuthStore } from './useAuthStore';
   import { routeNames } from '@/router';
 
@@ -201,6 +202,10 @@
           Create an account
         </RouterLink>
       </p>
+      <TipJarLink
+        v-if="step === 'credentials'"
+        class="mt-4 border-t border-parchment-300 pt-3"
+      />
     </div>
   </div>
 </template>
